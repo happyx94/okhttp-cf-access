@@ -1,0 +1,56 @@
+name: Release
+
+# Publishes to Maven Central (Central Portal) when a v* tag is pushed. Skips cleanly when the publishing secrets
+# are not configured yet; see PUBLISHING.md.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_SECRETS: ${{ secrets.MAVEN_CENTRAL_USERNAME != '' && secrets.MAVEN_CENTRAL_PASSWORD != '' && secrets.SIGNING_KEY != '' }}
+    steps:
+      - name: Check publishing secrets
+        run: |
+          if [ "$HAS_SECRETS" != "true" ]; then
+            echo "::notice::Maven Central secrets are not configured; skipping publish (see PUBLISHING.md)."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_SECRETS == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: env.HAS_SECRETS == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: env.HAS_SECRETS == 'true'
+        with:
+          gradle-version: "9.6.1"
+          cache-read-only: true
+
+      - name: Build and test
+        if: env.HAS_SECRETS == 'true'
+        run: gradle build --stacktrace
+
+      - name: Publish to Maven Central
+        if: env.HAS_SECRETS == 'true'
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gradle publishAndReleaseToMavenCentral -PVERSION_NAME="$VERSION" --no-configuration-cache --stacktrace
