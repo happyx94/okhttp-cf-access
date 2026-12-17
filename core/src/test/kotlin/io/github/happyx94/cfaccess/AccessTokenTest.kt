@@ -1,3 +1,6 @@
+// Copyright 2026 Lu Labs (happyx94)
+// SPDX-License-Identifier: Apache-2.0
+
 package io.github.happyx94.cfaccess
 
 import okhttp3.Cookie
@@ -188,5 +191,18 @@ class AccessTokenTest {
         store.put("localhost", valid)
         c.signOut("LOCALHOST")
         assertNull(store.get("localhost"))
+    }
+
+    @Test
+    fun base64UrlDecoderMatchesJdk() {
+        val rnd = java.util.Random(42)
+        for (len in 0..64) {
+            val bytes = ByteArray(len).also { rnd.nextBytes(it) }
+            val enc = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+            assertTrue(bytes.contentEquals(base64UrlDecode(enc)))
+        }
+        assertNull(base64UrlDecode("a"))
+        assertNull(base64UrlDecode("ab+/"))
+        assertNull(base64UrlDecode("ab c"))
     }
 }

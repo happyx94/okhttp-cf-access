@@ -1,3 +1,6 @@
+// Copyright 2026 Lu Labs (happyx94)
+// SPDX-License-Identifier: Apache-2.0
+
 package io.github.happyx94.cfaccess
 
 /** Tiny JSON reader for Access JWT payloads (objects → Map, arrays → List, numbers → Long/Double). From Consolu (Apache-2.0, same author). */

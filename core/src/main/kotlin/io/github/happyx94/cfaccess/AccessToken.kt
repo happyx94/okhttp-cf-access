@@ -1,6 +1,7 @@
-package io.github.happyx94.cfaccess
+// Copyright 2026 Lu Labs (happyx94)
+// SPDX-License-Identifier: Apache-2.0
 
-import java.util.Base64
+package io.github.happyx94.cfaccess
 
 /**
  * A Cloudflare Access application token (the `CF_Authorization` cookie value, a JWT) for one host.
@@ -78,11 +79,8 @@ internal object AccessJwt {
     fun parse(jwt: String): AccessJwtClaims? {
         val parts = jwt.trim().split('.')
         if (parts.size != 3) return null
-        val payload = try {
-            String(Base64.getUrlDecoder().decode(parts[1].trimEnd('=')), Charsets.UTF_8)
-        } catch (_: IllegalArgumentException) {
-            return null
-        }
+        val bytes = base64UrlDecode(parts[1].trimEnd('=')) ?: return null
+        val payload = String(bytes, Charsets.UTF_8)
         val obj = try {
             MiniJson.parse(payload) as? Map<*, *>
         } catch (_: MiniJson.JsonError) {
@@ -94,4 +92,32 @@ internal object AccessJwt {
             email = obj["email"] as? String,
         )
     }
+}
+
+/**
+ * Base64url decoder (RFC 4648 section 5, padding already stripped). Hand-rolled because `java.util.Base64` needs
+ * Android API 26 and this library supports minSdk 21. Returns null on any invalid input.
+ */
+internal fun base64UrlDecode(s: String): ByteArray? {
+    if (s.length % 4 == 1) return null
+    val out = java.io.ByteArrayOutputStream(s.length * 3 / 4)
+    var buffer = 0
+    var bits = 0
+    for (c in s) {
+        val v = when (c) {
+            in 'A'..'Z' -> c - 'A'
+            in 'a'..'z' -> c - 'a' + 26
+            in '0'..'9' -> c - '0' + 52
+            '-' -> 62
+            '_' -> 63
+            else -> return null
+        }
+        buffer = (buffer shl 6) or v
+        bits += 6
+        if (bits >= 8) {
+            bits -= 8
+            out.write((buffer shr bits) and 0xff)
+        }
+    }
+    return out.toByteArray()
 }

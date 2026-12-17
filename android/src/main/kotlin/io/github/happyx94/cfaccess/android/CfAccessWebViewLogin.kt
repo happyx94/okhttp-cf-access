@@ -1,3 +1,6 @@
+// Copyright 2026 Lu Labs (happyx94)
+// SPDX-License-Identifier: Apache-2.0
+
 package io.github.happyx94.cfaccess.android
 
 import android.annotation.SuppressLint
@@ -29,6 +32,9 @@ import java.util.Locale
  *
  * Note: some identity providers (Google in particular) refuse sign-in inside embedded WebViews. Offer a
  * service-token option for those users.
+ *
+ * The WebView keeps its own cookies, so after [io.github.happyx94.cfaccess.CfAccess.signOut] also call
+ * [clearSession]; otherwise the next [start] picks the old cookie straight back up.
  */
 public class CfAccessWebViewLogin(
     private val webView: WebView,
@@ -77,6 +83,9 @@ public class CfAccessWebViewLogin(
         cookies.setAcceptThirdPartyCookies(webView, true)
         webView.settings.javaScriptEnabled = true // identity provider pages need JavaScript
         webView.settings.domStorageEnabled = true
+        // A sign-in page never needs local files or content providers (both default to on before API 30).
+        webView.settings.allowFileAccess = false
+        webView.settings.allowContentAccess = false
         webView.webViewClient = Client()
         if (checkCookie()) return
         webView.loadUrl(startUrl)
@@ -103,6 +112,21 @@ public class CfAccessWebViewLogin(
         if (finished) return
         finished = true
         onResult(result)
+    }
+
+    public companion object {
+        /**
+         * Removes the WebView's `CF_Authorization` cookie for [host] (call on the main thread), so a later [start]
+         * really signs in again. The identity provider's and the team domain's own sessions are not touched; use
+         * `CookieManager.getInstance().removeAllCookies(null)` to forget those too.
+         */
+        @JvmStatic
+        public fun clearSession(host: String) {
+            val url = "https://${host.lowercase(Locale.ROOT)}/"
+            val cookies = CookieManager.getInstance()
+            cookies.setCookie(url, "${AccessToken.COOKIE_NAME}=; Max-Age=0; Path=/; Secure")
+            cookies.flush()
+        }
     }
 
     private inner class Client : WebViewClient() {

@@ -1,3 +1,6 @@
+// Copyright 2026 Lu Labs (happyx94)
+// SPDX-License-Identifier: Apache-2.0
+
 package io.github.happyx94.cfaccess
 
 import okhttp3.Request
@@ -58,6 +61,32 @@ class WebSocketTest {
         assertEquals(CLIENT_ID, r.getHeader("CF-Access-Client-Id"))
         assertEquals(SECRET, r.getHeader("CF-Access-Client-Secret"))
         assertEquals("CF_Authorization=$jwt", r.getHeader("Cookie"))
+        assertEquals(jwt, r.getHeader("cf-access-token"))
+        ws.cancel()
+    }
+
+    @Test
+    fun tokenSurvivesCookieJarOnUpgrade() {
+        store.put("localhost", AccessToken(jwt))
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
+        val jar = object : okhttp3.CookieJar {
+            override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<okhttp3.Cookie>) {}
+            override fun loadForRequest(url: okhttp3.HttpUrl) =
+                listOf(okhttp3.Cookie.Builder().domain("localhost").name("app").value("1").build())
+        }
+        val opened = CountDownLatch(1)
+        val ws = client(cf()) { it.cookieJar(jar) }.newWebSocket(
+            Request.Builder().url(server.localhostUrl("/ws")).build(),
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    opened.countDown()
+                }
+            },
+        )
+        assertTrue(opened.await(10, TimeUnit.SECONDS))
+        val r = server.takeRequest()
+        assertEquals("app=1", r.getHeader("Cookie")) // the jar won the Cookie header...
+        assertEquals(jwt, r.getHeader("cf-access-token")) // ...but the token still went out
         ws.cancel()
     }
 

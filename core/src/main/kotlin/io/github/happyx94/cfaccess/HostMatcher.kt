@@ -1,5 +1,9 @@
+// Copyright 2026 Lu Labs (happyx94)
+// SPDX-License-Identifier: Apache-2.0
+
 package io.github.happyx94.cfaccess
 
+import java.net.IDN
 import java.util.Locale
 
 /**
@@ -8,7 +12,7 @@ import java.util.Locale
  * - `app.example.com` matches exactly that host.
  * - `*.example.com` matches any subdomain (`a.example.com`, `a.b.example.com`) but not `example.com` itself.
  *
- * Matching is case-insensitive and ignores the port. Credentials are never sent to a host that no pattern matches.
+ * Matching is case-insensitive and ignores the port. Internationalized names may be given in Unicode or punycode. Credentials are never sent to a host that no pattern matches.
  */
 public class HostMatcher private constructor(private val exact: Set<String>, private val suffixes: List<String>) {
 
@@ -47,7 +51,16 @@ public class HostMatcher private constructor(private val exact: Set<String>, pri
             val body = if (p.startsWith("*.")) p.substring(2) else p
             require(body.isNotEmpty() && !body.contains('*')) { "only a single leading '*.' wildcard is supported: $raw" }
             require(body.contains('.') || !p.startsWith("*.")) { "wildcard needs a domain with at least one dot: $raw" }
-            return p
+            // OkHttp's HttpUrl.host is ASCII (punycode) for internationalized names, so compare in that form.
+            val ascii = try {
+                IDN.toASCII(body, IDN.ALLOW_UNASSIGNED).lowercase(Locale.ROOT)
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("invalid host name: $raw", e)
+            }
+            require(ascii.isNotEmpty() && ascii.all { it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '.' || it == '_' }) {
+                "invalid host name: $raw"
+            }
+            return if (p.startsWith("*.")) "*.$ascii" else ascii
         }
     }
 }

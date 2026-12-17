@@ -1,3 +1,6 @@
+// Copyright 2026 Lu Labs (happyx94)
+// SPDX-License-Identifier: Apache-2.0
+
 package io.github.happyx94.cfaccess
 
 import okhttp3.HttpUrl
@@ -53,7 +56,9 @@ public fun interface AccessLoginHandler {
  * Credentials are added by a **network** interceptor, per hop: a redirect to another host never carries them, and
  * they are never added to plain `http://` requests unless [Builder.allowInsecureHttp] is set.
  * WebSocket upgrades (which OkHttp keeps away from network interceptors) are handled by the application interceptor;
- * open them with [newWebSocket] so the handshake never follows a redirect.
+ * open them with [newWebSocket] so the handshake never follows a redirect. If you call [OkHttpClient.newWebSocket]
+ * directly on a client that follows redirects (OkHttp's default), OkHttp re-sends the handshake headers, credentials
+ * included, to wherever a handshake redirect points.
  */
 public class CfAccess private constructor(b: Builder) {
     /** Hosts that get credentials and challenge handling. */
@@ -149,6 +154,13 @@ public class CfAccess private constructor(b: Builder) {
                 droppedExpired = true
             } else if (attachToken(request, builder, stored)) {
                 sentToken = stored
+                if (tokenPlacement == TokenPlacement.COOKIE && isWebSocketUpgrade(request) &&
+                    request.header(HEADER_ACCESS_TOKEN) == null
+                ) {
+                    // WebSocket handshakes skip network interceptors, and OkHttp's BridgeInterceptor replaces the
+                    // Cookie header when the client's CookieJar has cookies for the host. The header form survives.
+                    builder.header(HEADER_ACCESS_TOKEN, stored.jwt)
+                }
             }
         }
         return Prepared(builder.build(), serviceToken, droppedExpired, sentToken)

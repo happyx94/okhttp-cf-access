@@ -20,3 +20,11 @@ All notable changes to this project are documented here. The format follows
 - Redaction: safe `toString()`s, `Redaction` helpers, `HttpLoggingInterceptor.redactCfAccessHeaders()`.
 - Android module: `CfAccessWebViewLogin` and `CfAccessLoginActivity`.
 - Sample CLI.
+- `CfAccessWebViewLogin.clearSession(host)` to drop the WebView's copy of the cookie on sign-out.
+
+### Security
+- Core no longer uses `java.util.Base64` (API 26+), so it runs on the advertised Android minSdk 21.
+- WebView helper turns off file and content access.
+- WebSocket handshakes also carry the token as `cf-access-token`, since OkHttp's `CookieJar` handling can replace the
+  `Cookie` header there.
+- Host patterns are normalized to ASCII (punycode) and rejected if they contain characters a host name can't have.

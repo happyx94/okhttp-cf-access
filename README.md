@@ -80,10 +80,12 @@ On Android, with the `-android` module:
 
 ```kotlin
 // Ready-made screen:
+pendingChallenge = e.challenge
 startActivityForResult(CfAccessLoginActivity.intent(context, e.challenge), REQ_CF_LOGIN)
 
 override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-    CfAccessLoginActivity.tokenFrom(resultCode, data)?.let { tokens.put(challenge.host, it) }
+    val token = CfAccessLoginActivity.tokenFrom(resultCode, data) ?: return
+    tokens.put(pendingChallenge.host, token)
 }
 
 // Or inside your own screen / Compose AndroidView:
@@ -91,6 +93,9 @@ CfAccessWebViewLogin(webView, e.challenge, tokens) { result ->
     if (result is CfAccessWebViewLogin.Result.Success) retry()
 }.start(e.challenge.url.toString())
 ```
+
+Signing out: call `cfAccess.signOut(host)` and `CfAccessWebViewLogin.clearSession(host)` (the WebView keeps its own
+copy of the cookie).
 
 Why a WebView: it is the only in-app browser whose cookies an app can read (`android.webkit.CookieManager`).
 **Custom Tabs and the system browser don't share their cookies with your app**, so the token can't be captured
@@ -119,6 +124,11 @@ val ws = cfAccess.newWebSocket(client, Request.Builder().url("wss://notes.exampl
 // A login challenge arrives as AccessLoginRequiredException in listener.onFailure.
 ```
 
+Calling `client.newWebSocket(...)` directly also gets the credentials, but on a client that follows redirects
+(OkHttp's default) a redirected handshake is re-sent, credentials included, to the redirect target. Use
+`cfAccess.newWebSocket` or a client built with `followRedirects(false)`. On handshakes the token is also sent as
+`cf-access-token`, because OkHttp replaces the `Cookie` header when your `CookieJar` has cookies for the host.
+
 ### Logging without leaking secrets
 
 ```kotlin
@@ -132,15 +142,19 @@ OkHttpClient.Builder()
 `Redaction.SENSITIVE_HEADERS`, `Redaction.headersToString(headers)` and `Redaction.redactUrl(url)` cover your own logs.
 `ServiceToken`, `AccessToken`, `AccessChallenge`, `CfAccess` and the exceptions never print secret values.
 
+The snippets above are compiled in CI (`sample/src/test/.../ReadmeSnippets.kt`,
+`android/src/test/.../ReadmeAndroidSnippets.kt`).
+
 ## How it works
 
 | What | How |
 | --- | --- |
-| Service-token headers, token cookie | Added by a **network** interceptor, per hop, only for hosts you listed. A redirect to another host never carries them. |
+| Service-token headers, token cookie | Added by a **network** interceptor, per hop, only for hosts you listed. A redirect to another host never carries them. WebSocket handshakes: see [WebSockets](#websockets). |
 | Plain `http://` | Nothing is added unless you set `allowInsecureHttp(true)` (tests, trusted LANs). |
 | Login challenge | 3xx to `*.cloudflareaccess.com` / `*.cloudflareaccess.org` or a `/cdn-cgi/access/login` path. Not followed. |
 | Access 401/403 | Only with an Access marker (a `cf-access-*` header, `WWW-Authenticate` naming Cloudflare, or "Cloudflare Access" in a text body). Your server's own 401/403 passes through. Replace with `challengeDetector(...)` if needed. |
-| Strict service-token mode | Access answers 401/403 instead of redirecting; reported as `SERVICE_TOKEN_REJECTED`. |
+| Strict service-token mode | Access answers 401/403 instead of redirecting; reported as `SERVICE_TOKEN_REJECTED` when the response carries an Access marker (otherwise you get the plain 401/403). Access then ignores `CF_Authorization` and sets none, so the service token goes on every request. |
+| Single-header service tokens | Not used: the library sends the two-header form, so it never touches your app's own `Authorization` header. |
 | `CF_Authorization` set by Access | Captured into the token store (turn off with `captureSetCookie(false)`). |
 | Token expiry | `exp` read from the JWT payload, 30 s early by default (`expirySkewMillis`). |
 | Retries | The exceptions extend `ProtocolException`, so OkHttp never silently re-sends a challenged request. |
@@ -152,14 +166,16 @@ OkHttpClient.Builder()
   against `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs` there.
 - Store service-token secrets and tokens in encrypted storage (Android Keystore-backed). `InMemoryAccessTokenStore`
   keeps them only in memory.
-- Credentials go only to the hosts you list, only over HTTPS by default, never across redirects to other hosts.
-- The Android helper keeps navigation to `http(s)` and refuses other URL schemes in the WebView.
+- Credentials go only to the hosts you list, only over HTTPS by default, never across redirects to other hosts
+  (for WebSockets, when opened with `cfAccess.newWebSocket` or on a client with redirects off).
+- The Android helper keeps navigation to `http(s)`, refuses other URL schemes, turns off file and content access in
+  the WebView, adds no JavaScript bridge, and only reads the cookie of the host you pass it.
 - Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## Modules
 
 - `:core`: pure JVM (Java 11 bytecode), depends only on OkHttp.
-- `:android`: Android library (minSdk 21), `CfAccessWebViewLogin` and `CfAccessLoginActivity`.
+- `:android`: Android library (minSdk 21; the core runs on API 21+ too), `CfAccessWebViewLogin` and `CfAccessLoginActivity`.
 - `:sample`: a small CLI (`gradle :sample:run --args="https://app.example.com/"`).
 
 ## Building
