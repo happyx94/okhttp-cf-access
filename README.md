@@ -1,28 +1,23 @@
 # okhttp-cf-access
 
-**okhttp-cf-access by Lu Labs, maintained by [@happyx94](https://github.com/happyx94).**
+okhttp-cf-access by Lu Labs, maintained by [@happyx94](https://github.com/happyx94).
 
-Cloudflare Access (Zero Trust) support for [OkHttp](https://square.github.io/okhttp/) and Android apps:
-service tokens, browser sign-in, token expiry and re-login, WebSockets, and logs that never show a secret.
+If you put a self-hosted app behind Cloudflare Access, its mobile client usually breaks. The first request gets
+redirected to a Cloudflare login page and the app tries to parse that HTML as JSON. This library fixes that for
+anything built on [OkHttp](https://square.github.io/okhttp/), including Retrofit, Coil and Glide's OkHttp
+integration.
 
-Self-hosters put apps behind Cloudflare Access; the apps' mobile and desktop clients then hit a login page they
-can't handle. This library is the small, reusable piece those clients need:
+It handles service tokens and normal user sign-in. Service-token headers only go to hosts you list. When Access
+wants a login you get an `AccessLoginRequiredException` with the login URL instead of a confusing parse error. The
+`CF_Authorization` token is kept per host and dropped when it expires, and WebSocket handshakes get the same
+credentials. There's an optional Android module with a WebView sign-in screen that grabs the cookie for you.
+Secrets are masked in `toString()` and logs.
 
-- **Service tokens**: adds `CF-Access-Client-Id` / `CF-Access-Client-Secret` to requests for the hosts you list, and only those.
-- **User sign-in**: spots the Access login challenge (a redirect to `<team>.cloudflareaccess.com` or `/cdn-cgi/access/login`,
-  or an Access 401/403) and throws `AccessLoginRequiredException` with the login URL, instead of handing your JSON
-  parser an HTML login page.
-- **Token store**: keeps each host's `CF_Authorization` token (a JWT) and sends it as a cookie or `cf-access-token` header.
-- **Expiry**: reads `exp` from the token, drops expired tokens and asks for a new sign-in; optional automatic retry after login.
-- **WebSockets**: the same credentials on WebSocket handshakes.
-- **No secrets in logs**: redacted `toString()`s and a one-liner for `HttpLoggingInterceptor`.
-- **Android helper**: a WebView sign-in that captures the `CF_Authorization` cookie for you.
-
-Works with OkHttp 4.12+ and 5.x, and everything built on OkHttp (Retrofit, Coil, Glide's OkHttp integration, ...).
+Works with OkHttp 4.12+ and 5.x.
 
 ## Install
 
-> Coming soon: not on Maven Central yet.
+Not on Maven Central yet. Once it is:
 
 ```kotlin
 dependencies {
@@ -35,8 +30,8 @@ dependencies {
 
 ### Service token
 
-Create a token under **Zero Trust → Access controls → Service credentials → Service Tokens** and add a
-**Service Auth** policy for it on your application.
+Create one in the Zero Trust dashboard (Access controls → Service credentials → Service Tokens), then add a
+Service Auth policy for it on your application.
 
 ```kotlin
 val cfAccess = CfAccess.Builder()
@@ -48,7 +43,7 @@ val client = OkHttpClient.Builder()
     .build()
 ```
 
-Several servers, or tokens from user settings that can change at runtime:
+For several servers, or tokens that come from user settings and can change at runtime:
 
 ```kotlin
 val cfAccess = CfAccess.Builder()
@@ -94,17 +89,17 @@ CfAccessWebViewLogin(webView, e.challenge, tokens) { result ->
 }.start(e.challenge.url.toString())
 ```
 
-Signing out: call `cfAccess.signOut(host)` and `CfAccessWebViewLogin.clearSession(host)` (the WebView keeps its own
-copy of the cookie).
+To sign out, call `cfAccess.signOut(host)` and also `CfAccessWebViewLogin.clearSession(host)`, since the WebView
+keeps its own copy of the cookie.
 
-Why a WebView: it is the only in-app browser whose cookies an app can read (`android.webkit.CookieManager`).
-**Custom Tabs and the system browser don't share their cookies with your app**, so the token can't be captured
-from them. Some identity providers (notably Google) block sign-in inside embedded WebViews; give those users the
-service-token option.
+Why a WebView and not Custom Tabs? A WebView is the only in-app browser whose cookies your app can read (through
+`android.webkit.CookieManager`). Custom Tabs and the system browser keep their cookies to themselves, so there's no
+way to get the token out. Some identity providers, Google in particular, block sign-in inside a WebView. Offer
+those users the service-token option.
 
-Automatic retry: give the builder a blocking `AccessLoginHandler`. It runs on an OkHttp thread when a challenge can
-be fixed by signing in; return `true` once a new token is in the store and the request is retried once.
-Concurrent challenges for one host share a single sign-in.
+If you'd rather retry automatically, pass a blocking `AccessLoginHandler`. It runs on an OkHttp thread when signing
+in would fix the challenge. Return `true` once the new token is in the store and the request gets retried once. If
+several requests to the same host hit a challenge at the same time, they share one sign-in.
 
 ```kotlin
 CfAccess.Builder()
@@ -116,20 +111,20 @@ CfAccess.Builder()
 
 ### WebSockets
 
-OkHttp keeps WebSocket handshakes away from network interceptors, so the library handles them in its application
-interceptor. Open them through `CfAccess` so the handshake never follows a redirect:
+OkHttp doesn't run network interceptors on WebSocket handshakes, so this part lives in the application
+interceptor. Open sockets through `CfAccess` so the handshake never follows a redirect:
 
 ```kotlin
 val ws = cfAccess.newWebSocket(client, Request.Builder().url("wss://notes.example.com/ws").build(), listener)
 // A login challenge arrives as AccessLoginRequiredException in listener.onFailure.
 ```
 
-Calling `client.newWebSocket(...)` directly also gets the credentials, but on a client that follows redirects
-(OkHttp's default) a redirected handshake is re-sent, credentials included, to the redirect target. Use
-`cfAccess.newWebSocket` or a client built with `followRedirects(false)`. On handshakes the token is also sent as
-`cf-access-token`, because OkHttp replaces the `Cookie` header when your `CookieJar` has cookies for the host.
+`client.newWebSocket(...)` also picks up the credentials. The catch is that with redirects on (OkHttp's default), a
+redirected handshake gets re-sent to the new host with the credentials attached. Use `cfAccess.newWebSocket`, or a
+client built with `followRedirects(false)`. The token is also sent as a `cf-access-token` header on handshakes,
+because OkHttp replaces the `Cookie` header whenever your `CookieJar` has cookies for that host.
 
-### Logging without leaking secrets
+### Logging
 
 ```kotlin
 val logging = HttpLoggingInterceptor().redactCfAccessHeaders().apply { level = Level.HEADERS }
@@ -139,56 +134,61 @@ OkHttpClient.Builder()
     .build()
 ```
 
-`Redaction.SENSITIVE_HEADERS`, `Redaction.headersToString(headers)` and `Redaction.redactUrl(url)` cover your own logs.
-`ServiceToken`, `AccessToken`, `AccessChallenge`, `CfAccess` and the exceptions never print secret values.
+For your own logs there's `Redaction.SENSITIVE_HEADERS`, `Redaction.headersToString(headers)` and
+`Redaction.redactUrl(url)`. `ServiceToken`, `AccessToken`, `AccessChallenge`, `CfAccess` and the exceptions never
+print secret values.
 
-The snippets above are compiled in CI (`sample/src/test/.../ReadmeSnippets.kt`,
+The snippets in this README are compiled in CI (`sample/src/test/.../ReadmeSnippets.kt` and
 `android/src/test/.../ReadmeAndroidSnippets.kt`).
 
 ## How it works
 
 | What | How |
 | --- | --- |
-| Service-token headers, token cookie | Added by a **network** interceptor, per hop, only for hosts you listed. A redirect to another host never carries them. WebSocket handshakes: see [WebSockets](#websockets). |
-| Plain `http://` | Nothing is added unless you set `allowInsecureHttp(true)` (tests, trusted LANs). |
-| Login challenge | 3xx to `*.cloudflareaccess.com` / `*.cloudflareaccess.org` or a `/cdn-cgi/access/login` path. Not followed. |
-| Access 401/403 | Only with an Access marker (a `cf-access-*` header, `WWW-Authenticate` naming Cloudflare, or "Cloudflare Access" in a text body). Your server's own 401/403 passes through. Replace with `challengeDetector(...)` if needed. |
-| Strict service-token mode | Access answers 401/403 instead of redirecting; reported as `SERVICE_TOKEN_REJECTED` when the response carries an Access marker (otherwise you get the plain 401/403). Access then ignores `CF_Authorization` and sets none, so the service token goes on every request. |
-| Single-header service tokens | Not used: the library sends the two-header form, so it never touches your app's own `Authorization` header. |
-| `CF_Authorization` set by Access | Captured into the token store (turn off with `captureSetCookie(false)`). |
-| Token expiry | `exp` read from the JWT payload, 30 s early by default (`expirySkewMillis`). |
-| Retries | The exceptions extend `ProtocolException`, so OkHttp never silently re-sends a challenged request. |
+| Service-token headers, token cookie | Added by a network interceptor on each hop, only for hosts you listed. A redirect to another host never carries them. For WebSockets see [WebSockets](#websockets). |
+| Plain `http://` | Nothing is added unless you set `allowInsecureHttp(true)`, e.g. for tests or a trusted LAN. |
+| Login challenge | A 3xx to `*.cloudflareaccess.com` / `*.cloudflareaccess.org` or a `/cdn-cgi/access/login` path. Not followed. |
+| Access 401/403 | Only treated as Access when there's a marker: a `cf-access-*` header, `WWW-Authenticate` naming Cloudflare, or "Cloudflare Access" in a text body. Your server's own 401/403 passes through. Swap in your own logic with `challengeDetector(...)`. |
+| Strict service-token mode | Access answers 401/403 instead of redirecting. That shows up as `SERVICE_TOKEN_REJECTED` if the response has an Access marker, otherwise as the plain 401/403. In this mode Access ignores `CF_Authorization` and doesn't set one, so the service token goes on every request. |
+| Single-header service tokens | Not used. The library sends the two-header form so it never touches your own `Authorization` header. |
+| `CF_Authorization` set by Access | Saved to the token store. Turn off with `captureSetCookie(false)`. |
+| Token expiry | Read from `exp` in the JWT payload, 30 s early by default (`expirySkewMillis`). |
+| Retries | The exceptions extend `ProtocolException`, so OkHttp won't quietly re-send a challenged request. |
 
 ## Security notes
 
-- **No client-side signature check.** The library decodes the JWT payload only to read `exp`. Cloudflare's edge
-  verifies every token. Never use these claims for authorization on a server; validate `Cf-Access-Jwt-Assertion`
-  against `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs` there.
-- Store service-token secrets and tokens in encrypted storage (Android Keystore-backed). `InMemoryAccessTokenStore`
-  keeps them only in memory.
-- Credentials go only to the hosts you list, only over HTTPS by default, never across redirects to other hosts
-  (for WebSockets, when opened with `cfAccess.newWebSocket` or on a client with redirects off).
-- The Android helper keeps navigation to `http(s)`, refuses other URL schemes, turns off file and content access in
-  the WebView, adds no JavaScript bridge, and only reads the cookie of the host you pass it.
-- Found a vulnerability? See [SECURITY.md](SECURITY.md).
+The library doesn't check JWT signatures. It only decodes the payload to read `exp`, and Cloudflare's edge verifies
+every token anyway. Don't use these claims for authorization on a server. There, validate `Cf-Access-Jwt-Assertion`
+against `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`.
+
+Keep service-token secrets and tokens in encrypted storage (Android Keystore-backed). `InMemoryAccessTokenStore`
+only holds them in memory.
+
+Credentials only go to hosts you list, only over HTTPS unless you opt out, and never across a redirect to another
+host. For WebSockets that holds when you use `cfAccess.newWebSocket` or a client with redirects off.
+
+The Android helper only navigates `http(s)` URLs, turns off file and content access, adds no JavaScript bridge, and
+only reads the cookie for the host you give it.
+
+Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## Modules
 
-- `:core`: pure JVM (Java 11 bytecode), depends only on OkHttp.
-- `:android`: Android library (minSdk 21; the core runs on API 21+ too), `CfAccessWebViewLogin` and `CfAccessLoginActivity`.
-- `:sample`: a small CLI (`gradle :sample:run --args="https://app.example.com/"`).
+- `:core`: plain JVM (Java 11 bytecode), depends only on OkHttp.
+- `:android`: Android library, minSdk 21 (core also runs on API 21+). Has `CfAccessWebViewLogin` and `CfAccessLoginActivity`.
+- `:sample`: a small CLI, `gradle :sample:run --args="https://app.example.com/"`.
 
 ## Building
 
-JDK 17 and Gradle 9.6.1: `gradle build` (the Android SDK is needed for `:android`). CI installs Gradle with
-`gradle/actions/setup-gradle` and tests the core against OkHttp 4.12 and 5.x.
+JDK 17 and Gradle 9.6.1, then `gradle build`. You need the Android SDK for `:android`. CI sets up Gradle with
+`gradle/actions/setup-gradle` and runs the core tests against OkHttp 4.12 and 5.x.
 
-The library targets Java 11 bytecode and Kotlin 2.1 metadata, so apps on Kotlin 2.0+ can use it.
+Output is Java 11 bytecode with Kotlin 2.1 metadata, so apps on Kotlin 2.0 or newer can use it.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE).
 
 Not affiliated with Cloudflare. "Cloudflare" and "Cloudflare Access" are trademarks of Cloudflare, Inc.
 
-Built with AI assistance under the maintainer's review.
+I wrote this with help from AI tools and reviewed and tested the code myself.
