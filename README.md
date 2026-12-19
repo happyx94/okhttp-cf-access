@@ -190,5 +190,3 @@ Output is Java 11 bytecode with Kotlin 2.1 metadata, so apps on Kotlin 2.0 or ne
 Apache License 2.0, see [LICENSE](LICENSE).
 
 Not affiliated with Cloudflare. "Cloudflare" and "Cloudflare Access" are trademarks of Cloudflare, Inc.
-
-I wrote this with help from AI tools and reviewed and tested the code myself.
