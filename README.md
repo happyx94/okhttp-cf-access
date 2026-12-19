@@ -21,8 +21,8 @@ Not on Maven Central yet. Once it is:
 
 ```kotlin
 dependencies {
-    implementation("io.github.happyx94:okhttp-cf-access-core:0.1.0")      // JVM / Android
-    implementation("io.github.happyx94:okhttp-cf-access-android:0.1.0")   // optional WebView sign-in helper
+    implementation("io.github.happyx94:okhttp-cf-access-core:0.1.1")      // JVM / Android
+    implementation("io.github.happyx94:okhttp-cf-access-android:0.1.1")   // optional WebView sign-in helper
 }
 ```
 

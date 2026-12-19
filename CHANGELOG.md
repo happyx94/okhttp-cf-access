@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-19
+
 ### Changed
 - Stricter 401/403 detection. A 401/403 now counts as Access only if it came from Cloudflare's edge (`CF-RAY` or
   `Server: cloudflare`) and is Access's own answer: the "Cloudflare Access" error page, Access's JSON error
@@ -13,9 +15,10 @@ All notable changes to this project are documented here. The format follows
   for Access.
 
 ### Added
+- Gradle wrapper (9.6.1, checksum pinned).
 - `DefaultChallengeDetector.isAccessResponse(response)`, handy when writing your own `ChallengeDetector`.
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-16
 
 ### Added
 - `CfAccess` for OkHttp: service-token headers (`CF-Access-Client-Id` / `CF-Access-Client-Secret`) for listed hosts only,
