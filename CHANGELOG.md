@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Stricter 401/403 detection. A 401/403 now counts as Access only if it came from Cloudflare's edge (`CF-RAY` or
+  `Server: cloudflare`) and is Access's own answer: the "Cloudflare Access" error page, Access's JSON error
+  (`ray_id` + `aud`), or a `WWW-Authenticate` / `resource_metadata` pointing at Access. A bare `cf-access-*` response
+  header or a page that just mentions "Cloudflare Access" no longer counts, so an app's own 401/403 isn't mistaken
+  for Access.
+
+### Added
+- `DefaultChallengeDetector.isAccessResponse(response)`, handy when writing your own `ChallengeDetector`.
+
 ## [0.1.0] - unreleased
 
 ### Added

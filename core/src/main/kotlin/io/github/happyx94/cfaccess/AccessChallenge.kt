@@ -91,13 +91,19 @@ public fun interface ChallengeDetector {
  * Default [ChallengeDetector]:
  * - **Login redirect**: a 3xx whose `Location` points at `*.cloudflareaccess.com` (or `.org`) or at a
  *   `/cdn-cgi/access/login` path (what `cloudflared` checks).
- * - **401/403 from Access** (strict service-token mode, policy denial): only when the response carries a Cloudflare
- *   Access marker: a `cf-access-*` response header, a `WWW-Authenticate` mentioning Cloudflare Access, or an
- *   HTML/text body (first 16 KB) that mentions `cloudflareaccess.com` or "Cloudflare Access". A plain 401/403 from
- *   your own server is left alone.
+ * - **401/403 from Access** (strict service-token mode, policy denial): only when the response came from Cloudflare's
+ *   edge (`CF-RAY` header or `Server: cloudflare`) and looks like an Access answer:
+ *   - `WWW-Authenticate` naming `cloudflare-access` (Access's OAuth `resource_metadata` URL) or `cloudflareaccess.com`, or
+ *   - an HTML body whose `<title>` (within the first 16 KB) says "Cloudflare Access", or
+ *   - a JSON body with both `ray_id` and `aud` fields, or a `cloudflare-access-protected-resource` metadata URL.
+ *
+ *   Anything else, including your own server's 401/403 passed through Cloudflare, is left alone.
  */
 public object DefaultChallengeDetector : ChallengeDetector {
     private const val PEEK_BYTES = 16L * 1024
+    private val TITLE = Regex("<title[^>]*>([^<]*)</title>", RegexOption.IGNORE_CASE)
+    private val JSON_RAY_ID = Regex("\"ray_id\"\\s*:")
+    private val JSON_AUD = Regex("\"aud\"\\s*:")
 
     override fun detect(response: Response): AccessChallenge? {
         val request = response.request
@@ -111,10 +117,8 @@ public object DefaultChallengeDetector : ChallengeDetector {
             }
             return null
         }
-        if (code == 401 || code == 403) {
-            if (hasAccessMarker(response)) {
-                return AccessChallenge(host, request.url, null, AccessChallengeReason.ACCESS_DENIED, code, response.header("CF-RAY"))
-            }
+        if ((code == 401 || code == 403) && isAccessResponse(response)) {
+            return AccessChallenge(host, request.url, null, AccessChallengeReason.ACCESS_DENIED, code, response.header("CF-RAY"))
         }
         return null
     }
@@ -127,20 +131,34 @@ public object DefaultChallengeDetector : ChallengeDetector {
         return url.encodedPath.startsWith("/cdn-cgi/access/login")
     }
 
-    private fun hasAccessMarker(response: Response): Boolean {
-        for (name in response.headers.names()) {
-            if (name.lowercase(Locale.ROOT).startsWith("cf-access-")) return true
+    /**
+     * True if a 401/403 [response] was written by Cloudflare Access rather than passed through from the origin. See the
+     * class docs for the rules. Doesn't consume the body.
+     */
+    @JvmStatic
+    public fun isAccessResponse(response: Response): Boolean {
+        if (!fromCloudflareEdge(response)) return false
+        for (auth in response.headers("WWW-Authenticate")) {
+            val a = auth.lowercase(Locale.ROOT)
+            if (a.contains("cloudflare-access") || a.contains("cloudflareaccess.com")) return true
         }
-        val auth = response.header("WWW-Authenticate")
-        if (auth != null && auth.contains("cloudflare", ignoreCase = true)) return true
-        val type = response.body?.contentType()
-        if (type != null && type.type != "text" && type.subtype != "json") return false
+        val type = response.body?.contentType() ?: return false
+        val isJson = type.subtype == "json" || type.subtype.endsWith("+json")
+        val isHtml = type.subtype == "html" || type.subtype == "xhtml+xml"
+        if (!isJson && !isHtml) return false
         val snippet = try {
             response.peekBody(PEEK_BYTES).string()
         } catch (_: IOException) {
             return false
         }
-        return snippet.contains("cloudflareaccess.com", ignoreCase = true) ||
-            snippet.contains("Cloudflare Access", ignoreCase = true)
+        if (isJson) {
+            return (JSON_RAY_ID.containsMatchIn(snippet) && JSON_AUD.containsMatchIn(snippet)) ||
+                snippet.contains("cloudflare-access-protected-resource")
+        }
+        val title = TITLE.find(snippet)?.groupValues?.get(1) ?: return false
+        return title.contains("Cloudflare Access", ignoreCase = true)
     }
+
+    private fun fromCloudflareEdge(response: Response): Boolean =
+        response.header("CF-RAY") != null || response.header("Server").equals("cloudflare", ignoreCase = true)
 }

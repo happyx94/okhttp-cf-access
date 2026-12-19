@@ -148,8 +148,8 @@ The snippets in this README are compiled in CI (`sample/src/test/.../ReadmeSnipp
 | Service-token headers, token cookie | Added by a network interceptor on each hop, only for hosts you listed. A redirect to another host never carries them. For WebSockets see [WebSockets](#websockets). |
 | Plain `http://` | Nothing is added unless you set `allowInsecureHttp(true)`, e.g. for tests or a trusted LAN. |
 | Login challenge | A 3xx to `*.cloudflareaccess.com` / `*.cloudflareaccess.org` or a `/cdn-cgi/access/login` path. Not followed. |
-| Access 401/403 | Only treated as Access when there's a marker: a `cf-access-*` header, `WWW-Authenticate` naming Cloudflare, or "Cloudflare Access" in a text body. Your server's own 401/403 passes through. Swap in your own logic with `challengeDetector(...)`. |
-| Strict service-token mode | Access answers 401/403 instead of redirecting. That shows up as `SERVICE_TOKEN_REJECTED` if the response has an Access marker, otherwise as the plain 401/403. In this mode Access ignores `CF_Authorization` and doesn't set one, so the service token goes on every request. |
+| Access 401/403 | Only treated as Access when it comes from Cloudflare's edge (`CF-RAY` or `Server: cloudflare`) and looks like Access wrote it: the "Cloudflare Access" error page, Access's JSON error, or a `WWW-Authenticate` pointing at Access. Your server's own 401/403 passes through, even behind Cloudflare. Swap in your own logic with `challengeDetector(...)`. |
+| Strict service-token mode | Access answers 401/403 instead of redirecting. That shows up as `SERVICE_TOKEN_REJECTED` when Access wrote the response (see above), otherwise as the plain 401/403. In this mode Access ignores `CF_Authorization` and doesn't set one, so the service token goes on every request. |
 | Single-header service tokens | Not used. The library sends the two-header form so it never touches your own `Authorization` header. |
 | `CF_Authorization` set by Access | Saved to the token store. Turn off with `captureSetCookie(false)`. |
 | Token expiry | Read from `exp` in the JWT payload, 30 s early by default (`expirySkewMillis`). |

@@ -90,7 +90,10 @@ class LoginRetryTest {
     fun deniedIsNotRetried() {
         val calls = AtomicInteger()
         val c = client(cf { calls.incrementAndGet(); true })
-        server.enqueue(MockResponse().setResponseCode(403).addHeader("cf-access-domain", "localhost"))
+        server.enqueue(
+            MockResponse().setResponseCode(403).addHeader("CF-RAY", "8f00000000000000-SEA")
+                .addHeader("Content-Type", "text/html").setBody("<html><title>Error | Cloudflare Access</title></html>"),
+        )
         try {
             c.newCall(Request.Builder().url(server.localhostUrl()).build()).execute()
             fail()

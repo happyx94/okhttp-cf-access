@@ -85,14 +85,28 @@ class ChallengeDetectionTest {
         c.newCall(Request.Builder().url(server.ipUrl()).build()).execute().use { assertEquals(302, it.code) }
     }
 
+    private fun accessPage(code: Int, viaCloudflare: Boolean = true) = MockResponse().setResponseCode(code)
+        .apply { if (viaCloudflare) addHeader("CF-RAY", "8f00000000000001-SEA") }
+        .addHeader("Content-Type", "text/html; charset=UTF-8")
+        .setBody("<!DOCTYPE html><html><head><title>Error \u30fb Cloudflare Access</title></head><body>Forbidden</body></html>")
+
+    private fun assertPassesThrough(response: MockResponse, expectedCode: Int) {
+        server.enqueue(response)
+        client(loginOnly()).newCall(Request.Builder().url(server.localhostUrl()).build()).execute().use {
+            assertEquals(expectedCode, it.code)
+        }
+    }
+
     @Test
-    fun accessForbiddenWithMarkerHeaderIsDenied() {
-        server.enqueue(MockResponse().setResponseCode(403).addHeader("cf-access-domain", "localhost").setBody("Forbidden"))
+    fun accessErrorPageIsDenied() {
+        server.enqueue(accessPage(403))
         try {
             client(loginOnly()).newCall(Request.Builder().url(server.localhostUrl()).build()).execute()
             fail()
         } catch (e: AccessDeniedException) {
             assertEquals(AccessChallengeReason.ACCESS_DENIED, e.challenge.reason)
+            assertEquals(403, e.challenge.statusCode)
+            assertEquals("8f00000000000001-SEA", e.challenge.cfRay)
             assertNull(e.challenge.loginUrl)
             assertFalse(e.challenge.isLoginFixable)
         }
@@ -101,7 +115,7 @@ class ChallengeDetectionTest {
     @Test
     fun accessUnauthorizedWithHtmlBodyIsDenied() {
         server.enqueue(
-            MockResponse().setResponseCode(401).addHeader("Content-Type", "text/html")
+            MockResponse().setResponseCode(401).addHeader("Server", "cloudflare").addHeader("Content-Type", "text/html")
                 .setBody("<html><title>Unauthorized | Cloudflare Access</title></html>"),
         )
         try {
@@ -110,6 +124,91 @@ class ChallengeDetectionTest {
         } catch (e: AccessDeniedException) {
             assertEquals(401, e.challenge.statusCode)
         }
+    }
+
+    @Test
+    fun accessJsonErrorIsDenied() {
+        server.enqueue(
+            MockResponse().setResponseCode(403).addHeader("CF-RAY", "8f00000000000002-SEA")
+                .addHeader("Content-Type", "application/json")
+                .setBody("""{"aud":"abc123","message":"Forbidden. You don't have permission to view this.","ray_id":"8f00000000000002"}"""),
+        )
+        try {
+            client(loginOnly()).newCall(Request.Builder().url(server.localhostUrl()).build()).execute()
+            fail()
+        } catch (e: AccessDeniedException) {
+            assertEquals(403, e.challenge.statusCode)
+        }
+    }
+
+    @Test
+    fun accessOAuthWwwAuthenticateIsDenied() {
+        server.enqueue(
+            MockResponse().setResponseCode(401).addHeader("CF-RAY", "8f00000000000003-SEA")
+                .addHeader(
+                    "WWW-Authenticate",
+                    "Bearer realm=\"OAuth\", error=\"invalid_token\", " +
+                        "resource_metadata=\"https://localhost/.well-known/cloudflare-access-protected-resource/\"",
+                ),
+        )
+        try {
+            client(loginOnly()).newCall(Request.Builder().url(server.localhostUrl()).build()).execute()
+            fail()
+        } catch (e: AccessDeniedException) {
+            assertEquals(401, e.challenge.statusCode)
+        }
+    }
+
+    @Test
+    fun accessPageWithoutCloudflareEdgeHeadersPassesThrough() {
+        assertPassesThrough(accessPage(403, viaCloudflare = false), 403)
+    }
+
+    @Test
+    fun originForbiddenThroughCloudflarePassesThrough() {
+        assertPassesThrough(
+            MockResponse().setResponseCode(403).addHeader("CF-RAY", "8f00000000000004-SEA")
+                .addHeader("Content-Type", "application/json").setBody("""{"error":"forbidden","ray_id":"x"}"""),
+            403,
+        )
+    }
+
+    @Test
+    fun originPageMentioningCloudflareAccessPassesThrough() {
+        assertPassesThrough(
+            MockResponse().setResponseCode(401).addHeader("CF-RAY", "8f00000000000005-SEA")
+                .addHeader("Content-Type", "text/html")
+                .setBody("<html><title>Sign in</title><p>This app sits behind Cloudflare Access, sign in again.</p></html>"),
+            401,
+        )
+    }
+
+    @Test
+    fun originPageLinkingToTeamDomainPassesThrough() {
+        assertPassesThrough(
+            MockResponse().setResponseCode(403).addHeader("CF-RAY", "8f00000000000008-SEA")
+                .addHeader("Content-Type", "text/html")
+                .setBody("<html><title>No access</title><a href=\"https://team.cloudflareaccess.com/cdn-cgi/access/logout\">Sign out</a></html>"),
+            403,
+        )
+    }
+
+    @Test
+    fun cfAccessResponseHeaderAloneIsNotAccess() {
+        assertPassesThrough(
+            MockResponse().setResponseCode(403).addHeader("CF-RAY", "8f00000000000006-SEA")
+                .addHeader("cf-access-domain", "localhost").setBody("Forbidden"),
+            403,
+        )
+    }
+
+    @Test
+    fun genericCloudflareWwwAuthenticatePassesThrough() {
+        assertPassesThrough(
+            MockResponse().setResponseCode(401).addHeader("Server", "cloudflare")
+                .addHeader("WWW-Authenticate", "Basic realm=\"cloudflare worker\""),
+            401,
+        )
     }
 
     @Test
@@ -144,7 +243,10 @@ class ChallengeDetectionTest {
     @Test
     fun strictModeServiceToken401IsRejected() {
         val cf = CfAccess.Builder().serviceToken("localhost", ServiceToken(CLIENT_ID, SECRET)).testDefaults().build()
-        server.enqueue(MockResponse().setResponseCode(401).addHeader("cf-access-error", "invalid_token"))
+        server.enqueue(
+            MockResponse().setResponseCode(401).addHeader("CF-RAY", "8f00000000000007-SEA")
+                .addHeader("WWW-Authenticate", "Bearer resource_metadata=\"https://localhost/.well-known/cloudflare-access-protected-resource/\""),
+        )
         try {
             client(cf).newCall(Request.Builder().url(server.localhostUrl()).build()).execute()
             fail()
