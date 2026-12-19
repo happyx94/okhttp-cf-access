@@ -37,12 +37,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         if: env.HAS_SECRETS == 'true'
         with:
-          gradle-version: "9.6.1"
           cache-read-only: true
 
       - name: Build and test
         if: env.HAS_SECRETS == 'true'
-        run: gradle build --stacktrace
+        run: ./gradlew build --stacktrace
 
       - name: Publish to Maven Central
         if: env.HAS_SECRETS == 'true'
@@ -53,4 +52,4 @@ jobs:
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          gradle publishAndReleaseToMavenCentral -PVERSION_NAME="$VERSION" --no-configuration-cache --stacktrace
+          ./gradlew publishAndReleaseToMavenCentral -PVERSION_NAME="$VERSION" --no-configuration-cache --stacktrace

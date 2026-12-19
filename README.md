@@ -180,8 +180,8 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## Building
 
-JDK 17 and Gradle 9.6.1, then `gradle build`. You need the Android SDK for `:android`. CI sets up Gradle with
-`gradle/actions/setup-gradle` and runs the core tests against OkHttp 4.12 and 5.x.
+JDK 17, then `./gradlew build`. The wrapper pins Gradle 9.6.1 and checks the download's SHA-256. You need the
+Android SDK for `:android`. CI runs the core tests against OkHttp 4.12 and 5.x.
 
 Output is Java 11 bytecode with Kotlin 2.1 metadata, so apps on Kotlin 2.0 or newer can use it.
 

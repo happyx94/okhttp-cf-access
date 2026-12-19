@@ -60,13 +60,10 @@ Then delete `signing-key.asc`.
 
 - Make the repository public (Settings → General → Danger Zone).
 - Turn on **private vulnerability reporting** (Settings → Code security), which SECURITY.md points to.
-- Optional: add the Gradle wrapper (`gradle wrapper --gradle-version 9.6.1 --gradle-distribution-sha256-sum
-  9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14`) and commit `gradlew`, `gradlew.bat` and
-  `gradle/wrapper/`; CI currently uses `gradle/actions/setup-gradle` with Gradle 9.6.1 instead.
 
 ## Local dry run
 
 ```bash
-gradle publishToMavenLocal          # unsigned unless signingInMemoryKey is set
+./gradlew publishToMavenLocal        # unsigned unless signingInMemoryKey is set
 ls ~/.m2/repository/io/github/happyx94/
 ```
