@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-21
+
 ### Added
 - `CfAccess.credentialHeaders(url)`: the Access headers a request to `url` would get, for HTTP clients the interceptors
   can't reach. Redirect safety is then up to that client.

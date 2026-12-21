@@ -6,5 +6,5 @@ plugins {
 
 allprojects {
     group = "io.github.happyx94"
-    version = providers.gradleProperty("VERSION_NAME").getOrElse("0.1.2-SNAPSHOT")
+    version = providers.gradleProperty("VERSION_NAME").getOrElse("0.1.3-SNAPSHOT")
 }
