@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `CfAccess.credentialHeaders(url)`: the Access headers a request to `url` would get, for HTTP clients the interceptors
+  can't reach.
+- Android: `DownloadManager.Request.addCfAccessHeaders(cfAccess, uri)`, so downloads from a protected host get the
+  service token and sign-in token.
+
 ## [0.1.1] - 2026-12-19
 
 ### Changed

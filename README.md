@@ -124,6 +124,28 @@ redirected handshake gets re-sent to the new host with the credentials attached.
 client built with `followRedirects(false)`. The token is also sent as a `cf-access-token` header on handshakes,
 because OkHttp replaces the `Cookie` header whenever your `CookieJar` has cookies for that host.
 
+### Other HTTP clients and DownloadManager
+
+For a client this library can't hook into (Android's `DownloadManager`, a media player, an image loader with its own
+stack), ask for the headers a request would get and add them yourself:
+
+```kotlin
+val headers = cfAccess.credentialHeaders("https://files.example.com/report.pdf".toHttpUrl())
+```
+
+On Android there's a shortcut for `DownloadManager`:
+
+```kotlin
+val uri = Uri.parse("https://files.example.com/report.pdf")
+val request = DownloadManager.Request(uri)
+request.addCfAccessHeaders(cfAccess, uri)
+downloadManager.enqueue(request)
+```
+
+These calls can't sign anyone in, so have a token stored (or a service token) first, or the download comes back as the
+Access login page. `DownloadManager` follows redirects on its own and re-sends the headers to whatever host it lands
+on, so only use it for URLs that stay on the protected host.
+
 ### Logging
 
 ```kotlin
@@ -165,7 +187,9 @@ Keep service-token secrets and tokens in encrypted storage (Android Keystore-bac
 only holds them in memory.
 
 Credentials only go to hosts you list, only over HTTPS unless you opt out, and never across a redirect to another
-host. For WebSockets that holds when you use `cfAccess.newWebSocket` or a client with redirects off.
+host. For WebSockets that holds when you use `cfAccess.newWebSocket` or a client with redirects off. It doesn't hold
+for headers you hand to another client with `credentialHeaders` or `addCfAccessHeaders`: that client decides what
+happens on a redirect.
 
 The Android helper only navigates `http(s)` URLs, turns off file and content access, adds no JavaScript bridge, and
 only reads the cookie for the host you give it.
@@ -175,7 +199,7 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 ## Modules
 
 - `:core`: plain JVM (Java 11 bytecode), depends only on OkHttp.
-- `:android`: Android library, minSdk 21 (core also runs on API 21+). Has `CfAccessWebViewLogin` and `CfAccessLoginActivity`.
+- `:android`: Android library, minSdk 21 (core also runs on API 21+). Has `CfAccessWebViewLogin`, `CfAccessLoginActivity` and `addCfAccessHeaders` for `DownloadManager`.
 - `:sample`: a small CLI, `gradle :sample:run --args="https://app.example.com/"`.
 
 ## Building

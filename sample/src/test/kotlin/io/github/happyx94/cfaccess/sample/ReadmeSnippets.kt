@@ -15,6 +15,7 @@ import io.github.happyx94.cfaccess.Redaction
 import io.github.happyx94.cfaccess.ServiceToken
 import io.github.happyx94.cfaccess.cfAccess
 import io.github.happyx94.cfaccess.redactCfAccessHeaders
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.WebSocketListener
@@ -71,6 +72,11 @@ private fun userSignIn(client: OkHttpClient, request: Request) {
 
 private fun webSockets(cfAccess: CfAccess, client: OkHttpClient, listener: WebSocketListener) {
     val ws = cfAccess.newWebSocket(client, Request.Builder().url("wss://notes.example.com/ws").build(), listener)
+}
+
+private fun otherClients(cfAccess: CfAccess) {
+    val headers = cfAccess.credentialHeaders("https://files.example.com/report.pdf".toHttpUrl())
+    headers.names()
 }
 
 private fun logging(cfAccess: CfAccess) {

@@ -3,6 +3,7 @@
 
 package io.github.happyx94.cfaccess
 
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -87,6 +88,22 @@ public class CfAccess private constructor(b: Builder) {
 
     /** True if requests to [url] get Access credentials (protected host, and HTTPS unless insecure HTTP is allowed). */
     public fun appliesTo(url: HttpUrl): Boolean = hosts.matches(url.host) && (url.isHttps || allowInsecureHttp)
+
+    /**
+     * The Access headers a request to [url] would get, for HTTP stacks this library can't hook into (Android's
+     * `DownloadManager`, a media player, an image loader with its own client). Empty when [url] isn't covered by
+     * [appliesTo] or there is nothing to send.
+     *
+     * Includes the [ServiceToken] headers for the host and the stored [AccessToken] in the configured
+     * [TokenPlacement]. A token whose `exp` has passed is dropped from the [AccessTokenStore] and left out, the same as
+     * on an OkHttp call. Nothing here detects challenges or captures cookies.
+     *
+     * These headers are for [url]'s host only. If the other client follows redirects and re-sends custom headers on
+     * each hop (Android's `DownloadManager` does), they can reach a different host; only use them for URLs that don't
+     * redirect off the protected host.
+     */
+    public fun credentialHeaders(url: HttpUrl): Headers =
+        prepare(Request.Builder().url(url).build())?.request?.headers ?: Headers.Builder().build()
 
     /** Forgets the stored sign-in for [host]. */
     public fun signOut(host: String) {

@@ -7,8 +7,10 @@
 package io.github.happyx94.cfaccess.android
 
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.webkit.WebView
 import io.github.happyx94.cfaccess.AccessChallenge
 import io.github.happyx94.cfaccess.AccessLoginRequiredException
@@ -43,4 +45,11 @@ private class ReadmeActivity : Activity() {
         cfAccess.signOut(host)
         CfAccessWebViewLogin.clearSession(host)
     }
+}
+
+private fun download(cfAccess: CfAccess, downloadManager: DownloadManager) {
+    val uri = Uri.parse("https://files.example.com/report.pdf")
+    val request = DownloadManager.Request(uri)
+    request.addCfAccessHeaders(cfAccess, uri)
+    downloadManager.enqueue(request)
 }
