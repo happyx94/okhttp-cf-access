@@ -3,6 +3,7 @@
 
 package io.github.happyx94.cfaccess
 
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -87,6 +88,27 @@ public class CfAccess private constructor(b: Builder) {
 
     /** True if requests to [url] get Access credentials (protected host, and HTTPS unless insecure HTTP is allowed). */
     public fun appliesTo(url: HttpUrl): Boolean = hosts.matches(url.host) && (url.isHttps || allowInsecureHttp)
+
+    /**
+     * The Access headers a request to [url] would get, for HTTP stacks this library can't hook into (Android's
+     * `DownloadManager`, a media player, an image loader with its own client). Empty when [url] isn't covered by
+     * [appliesTo] or there is nothing to send.
+     *
+     * Includes the stored [AccessToken] in the configured [TokenPlacement] and, when [includeServiceToken] is true,
+     * the host's [ServiceToken] headers. A token whose `exp` has passed is dropped from the [AccessTokenStore] and left
+     * out, the same as on an OkHttp call. Reads the store, so it may do I/O if your store does. Nothing here detects
+     * challenges or captures cookies.
+     *
+     * Once handed out, the headers are the other client's to protect. They are meant for [url]'s host over HTTPS; a
+     * client that follows redirects and re-sends custom headers on each hop can send them to another host or over
+     * plain HTTP, including to the Access login page when the token is missing or rejected.
+     */
+    @JvmOverloads
+    public fun credentialHeaders(url: HttpUrl, includeServiceToken: Boolean = true): Headers {
+        val headers = prepare(Request.Builder().url(url).build())?.request?.headers ?: return Headers.Builder().build()
+        if (includeServiceToken) return headers
+        return headers.newBuilder().removeAll(HEADER_CLIENT_ID).removeAll(HEADER_CLIENT_SECRET).build()
+    }
 
     /** Forgets the stored sign-in for [host]. */
     public fun signOut(host: String) {
