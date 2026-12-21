@@ -5,8 +5,8 @@ package io.github.happyx94.cfaccess
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CredentialHeadersTest {
@@ -66,7 +66,46 @@ class CredentialHeadersTest {
             .clock { NOW_MS }
             .build()
 
-        assertTrue(cf.credentialHeaders("https://other.example.com/".toHttpUrl()).size == 0)
-        assertTrue(cf.credentialHeaders("http://app.example.com/".toHttpUrl()).size == 0)
+        assertEquals(0, cf.credentialHeaders("https://other.example.com/".toHttpUrl()).size)
+        assertEquals(0, cf.credentialHeaders("http://app.example.com/".toHttpUrl()).size)
+    }
+
+    @Test
+    fun withoutServiceToken() {
+        val store = InMemoryAccessTokenStore()
+        val jwt = TestJwt.make(NOW_S + 3600)
+        store.put("app.example.com", AccessToken(jwt))
+        val cf = CfAccess.Builder()
+            .serviceToken("app.example.com", ServiceToken(CLIENT_ID, SECRET))
+            .tokenStore(store)
+            .clock { NOW_MS }
+            .build()
+
+        val h = cf.credentialHeaders(url, includeServiceToken = false)
+        assertNull(h["CF-Access-Client-Id"])
+        assertNull(h["CF-Access-Client-Secret"])
+        assertEquals("CF_Authorization=$jwt", h["Cookie"])
+        assertEquals(1, h.size)
+    }
+
+    @Test
+    fun wildcardPatternAndInsecureOptIn() {
+        val cf = CfAccess.Builder()
+            .serviceToken("*.example.com", ServiceToken(CLIENT_ID, SECRET))
+            .allowInsecureHttp(true)
+            .clock { NOW_MS }
+            .build()
+
+        assertEquals(CLIENT_ID, cf.credentialHeaders("http://files.example.com/".toHttpUrl())["CF-Access-Client-Id"])
+    }
+
+    @Test
+    fun uncoveredUrlLeavesStoreAlone() {
+        val store = InMemoryAccessTokenStore()
+        store.put("other.example.com", AccessToken(TestJwt.make(NOW_S - 60)))
+        val cf = CfAccess.Builder().protect("app.example.com").tokenStore(store).clock { NOW_MS }.build()
+
+        assertEquals(0, cf.credentialHeaders("https://other.example.com/".toHttpUrl()).size)
+        assertNotNull(store.get("other.example.com"))
     }
 }

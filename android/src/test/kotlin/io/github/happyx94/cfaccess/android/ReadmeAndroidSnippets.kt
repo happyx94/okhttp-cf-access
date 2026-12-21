@@ -48,8 +48,6 @@ private class ReadmeActivity : Activity() {
 }
 
 private fun download(cfAccess: CfAccess, downloadManager: DownloadManager) {
-    val uri = Uri.parse("https://files.example.com/report.pdf")
-    val request = DownloadManager.Request(uri)
-    request.addCfAccessHeaders(cfAccess, uri)
+    val request = cfAccess.downloadRequest(Uri.parse("https://files.example.com/report.pdf"))
     downloadManager.enqueue(request)
 }
