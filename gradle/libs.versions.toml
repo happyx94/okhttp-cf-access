@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.4.21"
-okhttp = "4.12.0"
+okhttp = "4.12.1"
 junit = "4.13.2"
 mavenPublish = "0.37.0"
 
