@@ -5,6 +5,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Android: `CfAccessLoginActivity.resultFrom(resultCode, data)` returns the host along with the token, so callers don't
+  have to keep the challenge while the sign-in screen is open.
+
+### Fixed
+- Android: back on the sign-in screen now goes back in the page history in apps that use predictive back (Android 13+
+  with `android:enableOnBackInvokedCallback="true"`, and the default for apps targeting API 36 on Android 16). Before,
+  `onBackPressed` never ran there and back closed the screen at once.
+- Android: the sign-in screen is padded for the system bars, display cutout and keyboard, so it no longer draws under
+  them in apps targeting API 35+ on Android 15+. The screen now asks for `adjustResize` so the keyboard isn't handled
+  twice.
+- README: the install section still said the artifacts weren't on Maven Central.
+
 ## [0.1.2] - 2026-12-21
 
 ### Added

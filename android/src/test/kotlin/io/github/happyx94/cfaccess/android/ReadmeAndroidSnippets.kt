@@ -12,7 +12,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebView
-import io.github.happyx94.cfaccess.AccessChallenge
 import io.github.happyx94.cfaccess.AccessLoginRequiredException
 import io.github.happyx94.cfaccess.CfAccess
 import io.github.happyx94.cfaccess.InMemoryAccessTokenStore
@@ -21,17 +20,15 @@ private const val REQ_CF_LOGIN = 42
 
 private class ReadmeActivity : Activity() {
     private val tokens = InMemoryAccessTokenStore()
-    private lateinit var pendingChallenge: AccessChallenge
 
     fun onChallenge(context: Context, e: AccessLoginRequiredException) {
         // Ready-made screen:
-        pendingChallenge = e.challenge
         startActivityForResult(CfAccessLoginActivity.intent(context, e.challenge), REQ_CF_LOGIN)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        val token = CfAccessLoginActivity.tokenFrom(resultCode, data) ?: return
-        tokens.put(pendingChallenge.host, token)
+        val result = CfAccessLoginActivity.resultFrom(resultCode, data) ?: return
+        tokens.put(result.host, result.token)
     }
 
     fun ownScreen(webView: WebView, e: AccessLoginRequiredException, retry: () -> Unit) {

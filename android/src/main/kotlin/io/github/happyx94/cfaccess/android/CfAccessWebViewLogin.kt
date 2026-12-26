@@ -64,6 +64,10 @@ public class CfAccessWebViewLogin(
     private val host: String = host.lowercase(Locale.ROOT)
     private var finished = false
 
+    /** Called after the WebView's back/forward history changes; [CfAccessLoginActivity] uses it for predictive back. */
+    @get:JvmSynthetic @set:JvmSynthetic
+    internal var onHistoryChanged: (() -> Unit)? = null
+
     /** Convenience constructor taking the host from an [AccessChallenge]. */
     public constructor(
         webView: WebView,
@@ -136,6 +140,11 @@ public class CfAccessWebViewLogin(
 
         override fun onPageFinished(view: WebView, url: String?) {
             checkCookie()
+            onHistoryChanged?.invoke()
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            onHistoryChanged?.invoke()
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

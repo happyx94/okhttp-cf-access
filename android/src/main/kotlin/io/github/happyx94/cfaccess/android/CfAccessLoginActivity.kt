@@ -6,12 +6,21 @@ package io.github.happyx94.cfaccess.android
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowInsets
 import android.webkit.WebView
+import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import io.github.happyx94.cfaccess.AccessChallenge
 import io.github.happyx94.cfaccess.AccessToken
 import io.github.happyx94.cfaccess.AccessTokenStore
 import io.github.happyx94.cfaccess.InMemoryAccessTokenStore
+import java.util.Locale
 
 /**
  * A ready-made full-screen sign-in screen built on [CfAccessWebViewLogin]. Not exported; only your app can start it.
@@ -19,8 +28,11 @@ import io.github.happyx94.cfaccess.InMemoryAccessTokenStore
  * ```
  * startActivityForResult(CfAccessLoginActivity.intent(context, challenge), REQ_LOGIN)
  * // onActivityResult:
- * CfAccessLoginActivity.tokenFrom(resultCode, data)?.let { tokenStore.put(challenge.host, it) }
+ * CfAccessLoginActivity.resultFrom(resultCode, data)?.let { tokenStore.put(it.host, it.token) }
  * ```
+ *
+ * Back goes back in the sign-in page's history first and cancels on the first page, with or without predictive back.
+ * The page is padded for the system bars and the keyboard, so it stays usable in apps that draw edge to edge.
  *
  * The token travels back in the result `Intent` (an explicit, in-app intent). If you would rather keep it out of
  * intents, host [CfAccessWebViewLogin] in your own screen and pass it your [AccessTokenStore] directly.
@@ -28,6 +40,7 @@ import io.github.happyx94.cfaccess.InMemoryAccessTokenStore
 public class CfAccessLoginActivity : Activity() {
     private var login: CfAccessWebViewLogin? = null
     private var webView: WebView? = null
+    private var backCallback: Any? = null // OnBackInvokedCallback on API 33+, registered while the page can go back
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +54,11 @@ public class CfAccessLoginActivity : Activity() {
         title = host
         val wv = WebView(this)
         webView = wv
-        setContentView(wv)
+        // WebView doesn't honor its own padding, so the insets go on a plain container around it.
+        val container = FrameLayout(this)
+        container.addView(wv, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        padForSystemBars(container)
+        setContentView(container)
         val scratch = InMemoryAccessTokenStore()
         login = CfAccessWebViewLogin(wv, host, scratch) { result ->
             when (result) {
@@ -50,20 +67,65 @@ public class CfAccessLoginActivity : Activity() {
                 else -> setResult(RESULT_CANCELED)
             }
             finish()
-        }.also { it.start(startUrl) }
+        }.also {
+            it.onHistoryChanged = ::syncBackCallback
+            it.start(startUrl)
+        }
+    }
+
+    // Apps that use predictive back (the default when targeting API 36) never get onBackPressed on API 33+; they get
+    // OnBackInvokedCallback instead. The callback is only registered while the page has history, so on the first page
+    // the system can show its back preview and simply close the screen (RESULT_CANCELED, the default result).
+    // Apps without predictive back keep getting onBackPressed and ignore the callback, so a press is handled once.
+    private fun syncBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val wantIt = webView?.canGoBack() == true && !isFinishing
+        val current = backCallback as? OnBackInvokedCallback
+        if (wantIt && current == null) {
+            val callback = OnBackInvokedCallback { handleBack() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+            backCallback = callback
+        } else if (!wantIt && current != null) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(current)
+            backCallback = null
+        }
+    }
+
+    private fun handleBack() {
+        val wv = webView
+        if (wv != null && wv.canGoBack()) {
+            wv.goBack() // history changes, so syncBackCallback runs again
+        } else {
+            login?.cancel() // sets RESULT_CANCELED and finishes
+            if (!isFinishing) finish()
+        }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        val wv = webView
-        if (wv != null && wv.canGoBack()) wv.goBack() else {
-            login?.cancel()
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
+        handleBack()
+    }
+
+    // Targeting API 35+ makes the window edge to edge on Android 15+, which would put the page under the status bar,
+    // the navigation bar and the keyboard. Without edge to edge the decor view uses up these insets and this is a no-op.
+    private fun padForSystemBars(view: View) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        view.setOnApplyWindowInsetsListener { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsets.CONSUMED
         }
     }
 
     override fun onDestroy() {
+        login?.onHistoryChanged = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (backCallback as? OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        }
+        backCallback = null
+        webView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         webView?.destroy()
         webView = null
         super.onDestroy()
@@ -94,5 +156,21 @@ public class CfAccessLoginActivity : Activity() {
             val jwt = data.getStringExtra(EXTRA_TOKEN) ?: return null
             return runCatching { AccessToken(jwt) }.getOrNull()
         }
+
+        /**
+         * The host and token from a successful result, or null. The host comes back in the result, so you don't
+         * have to keep the challenge around while the sign-in screen is open (your activity may be recreated).
+         */
+        @JvmStatic
+        public fun resultFrom(resultCode: Int, data: Intent?): SignInResult? {
+            val token = tokenFrom(resultCode, data) ?: return null
+            val host = data?.getStringExtra(EXTRA_HOST)?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return null
+            return SignInResult(host, token)
+        }
+    }
+
+    /** A successful sign-in: store [token] for [host]. */
+    public class SignInResult(public val host: String, public val token: AccessToken) {
+        override fun toString(): String = "SignInResult(host=$host, token=$token)"
     }
 }

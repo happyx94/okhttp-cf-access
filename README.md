@@ -17,7 +17,7 @@ Works with OkHttp 4.12+ and 5.x.
 
 ## Install
 
-Not on Maven Central yet. Once it is:
+Available on Maven Central:
 
 ```kotlin
 dependencies {
@@ -75,12 +75,11 @@ On Android, with the `-android` module:
 
 ```kotlin
 // Ready-made screen:
-pendingChallenge = e.challenge
 startActivityForResult(CfAccessLoginActivity.intent(context, e.challenge), REQ_CF_LOGIN)
 
 override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-    val token = CfAccessLoginActivity.tokenFrom(resultCode, data) ?: return
-    tokens.put(pendingChallenge.host, token)
+    val result = CfAccessLoginActivity.resultFrom(resultCode, data) ?: return
+    tokens.put(result.host, result.token)
 }
 
 // Or inside your own screen / Compose AndroidView:
@@ -88,6 +87,10 @@ CfAccessWebViewLogin(webView, e.challenge, tokens) { result ->
     if (result is CfAccessWebViewLogin.Result.Success) retry()
 }.start(e.challenge.url.toString())
 ```
+
+With the Activity Result API it works the same way: launch the intent with
+`ActivityResultContracts.StartActivityForResult()` and pass `result.resultCode` and `result.data` to `resultFrom`.
+The result carries the host, so nothing needs to survive your activity being recreated while the user signs in.
 
 To sign out, call `cfAccess.signOut(host)` and also `CfAccessWebViewLogin.clearSession(host)`, since the WebView
 keeps its own copy of the cookie.
