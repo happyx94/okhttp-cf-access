@@ -214,6 +214,11 @@ Android SDK for `:android`. CI runs the core tests against OkHttp 4.12 and 5.x.
 
 Output is Java 11 bytecode with Kotlin 2.1 metadata, so apps on Kotlin 2.0 or newer can use it.
 
+## Other languages
+
+- Go (`net/http`): [go-cf-access](https://github.com/happyx94/go-cf-access)
+- TypeScript and JavaScript (`fetch` on Node, Bun, Deno and Workers): [cf-access-fetch](https://www.npmjs.com/package/cf-access-fetch)
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
