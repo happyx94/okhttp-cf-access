@@ -10,9 +10,12 @@ import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.webkit.WebView
 import io.github.happyx94.cfaccess.AccessLoginRequiredException
+import io.github.happyx94.cfaccess.AccessToken
+import io.github.happyx94.cfaccess.AccessTokenStore
 import io.github.happyx94.cfaccess.CfAccess
 import io.github.happyx94.cfaccess.InMemoryAccessTokenStore
 
@@ -47,4 +50,22 @@ private class ReadmeActivity : Activity() {
 private fun download(cfAccess: CfAccess, downloadManager: DownloadManager) {
     val request = cfAccess.downloadRequest(Uri.parse("https://files.example.com/report.pdf"))
     downloadManager.enqueue(request)
+}
+
+// "Storing tokens"
+private class PrefsTokenStore(private val prefs: SharedPreferences) : AccessTokenStore {
+    private val cache = InMemoryAccessTokenStore()
+
+    override fun get(host: String): AccessToken? =
+        cache.get(host) ?: prefs.getString(host, null)?.let(::AccessToken)?.also { cache.put(host, it) }
+
+    override fun put(host: String, token: AccessToken) {
+        cache.put(host, token)
+        prefs.edit().putString(host, token.jwt).apply() // encrypt the value in a real app
+    }
+
+    override fun remove(host: String) {
+        cache.remove(host)
+        prefs.edit().remove(host).apply()
+    }
 }

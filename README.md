@@ -151,6 +151,44 @@ after the token expires; in both cases you get the Access login page instead of 
 follows redirects on its own and re-sends the headers to whatever host it lands on, over HTTP too, so use it for URLs
 that stay on the protected host.
 
+### Storing tokens
+
+`InMemoryAccessTokenStore`, the default, forgets every sign-in when the process exits. To keep them, pass
+`tokenStore(...)` your own `AccessTokenStore` (`get`, `put` and `remove` for a host). OkHttp calls it from many threads
+on every request to a protected host, so it must be thread-safe and fast; keep a copy in memory and write through to
+disk. Hosts arrive in lower case. Save `token.jwt` and rebuild it with `AccessToken(jwt)`. A stored token works like a
+sign-in until it expires, so keep it in encrypted storage (Android Keystore-backed), not plain `SharedPreferences` as
+in this sketch:
+
+```kotlin
+class PrefsTokenStore(private val prefs: SharedPreferences) : AccessTokenStore {
+    private val cache = InMemoryAccessTokenStore()
+
+    override fun get(host: String): AccessToken? =
+        cache.get(host) ?: prefs.getString(host, null)?.let(::AccessToken)?.also { cache.put(host, it) }
+
+    override fun put(host: String, token: AccessToken) {
+        cache.put(host, token)
+        prefs.edit().putString(host, token.jwt).apply()   // encrypt the value in a real app
+    }
+
+    override fun remove(host: String) {
+        cache.remove(host)
+        prefs.edit().remove(host).apply()
+    }
+}
+```
+
+A stored token whose `exp` has passed is removed from the store and left off the request.
+
+A `CF_Authorization` cookie that Access sets in a response is saved to the store too, unless you call
+`captureSetCookie(false)`. Expired ones are ignored. The default `TokenPlacement.COOKIE` sends the stored token as that
+cookie. If the request already carries a `CF_Authorization` cookie, for example from the client's `CookieJar`, that one
+is sent instead. `TokenPlacement.HEADER` uses the `cf-access-token` header.
+
+`cfAccess.signOut(host)` only removes the host's token from the store. It doesn't touch a `CookieJar`, and the
+WebView keeps its own cookie until `CfAccessWebViewLogin.clearSession(host)`.
+
 ### Logging
 
 ```kotlin
