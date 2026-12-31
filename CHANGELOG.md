@@ -25,6 +25,11 @@ working without a recompile.
 - Android: a sign-in no longer stalls when the WebView's cookie is within the expiry skew. The page loaded with the
   old cookie, Access accepted it without issuing a new one, and the screen sat on your app's page. Such a cookie is
   now dropped before the page loads.
+- Android: with more than one `CF_Authorization` cookie for the host (its own and one set for a parent domain), a
+  refused token could still come back. Only the first cookie was marked refused, and the delete only reaches the
+  host's own, so the other could be reported as a successful sign-in. Every copy is now refused.
+- Android: a nearly expired parent-domain cookie no longer makes each sign-in delete the good host cookie and start
+  over. The cookie is dropped for expiry only when no copy is still usable.
 - Android: the sign-in helpers now use the interceptor's `expirySkewMillis` instead of a fixed 30 s. With a larger skew
   they could accept a cookie the interceptor dropped at once, so the app kept asking to sign in.
 - Android: back on the sign-in screen now goes back in the page history in apps that use predictive back (Android 13+

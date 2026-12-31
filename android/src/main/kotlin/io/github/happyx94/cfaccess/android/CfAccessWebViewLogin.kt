@@ -86,8 +86,11 @@ public class CfAccessWebViewLogin(
     @get:JvmSynthetic @set:JvmSynthetic
     internal var dropRejectedCookie: Boolean = false
 
-    /** The cookie [start] dropped. Never accepted again, even if the cookie store still returns it. */
-    private var refusedJwt: String? = null
+    /**
+     * The cookies [start] dropped because Access refused the token. Never accepted again, even if the cookie store
+     * still returns one (a copy set for a parent domain, which the delete can't reach).
+     */
+    private var refusedJwts: Set<String> = emptySet()
 
     /** Called after the WebView's back/forward history changes; [CfAccessLoginActivity] uses it for predictive back. */
     @get:JvmSynthetic @set:JvmSynthetic
@@ -123,11 +126,10 @@ public class CfAccessWebViewLogin(
         // would hand a refused one straight back, and the edge accepts a nearly expired one without issuing a new
         // one, so the sign-in would never finish. Without it Access issues a fresh token (from its own session if
         // that is still valid, otherwise after a sign-in).
-        val jar = firstAccessCookie(cookies.getCookie("https://$host/"))
-        val drop = shouldDropJarCookie(jar, dropRejectedCookie, nowMillis(), expirySkewMillis)
-        if (dropRejectedCookie && jar != null) refusedJwt = jar.jwt
+        val plan = startPlan(cookies.getCookie("https://$host/"), dropRejectedCookie, nowMillis(), expirySkewMillis)
+        if (plan.refusedJwts.isNotEmpty()) refusedJwts = plan.refusedJwts
         dropRejectedCookie = false
-        if (drop) {
+        if (plan.drop) {
             // Load only once the delete has gone through, so the page never goes out with the old cookie.
             removeAccessCookie(host) { if (!finished) webView.loadUrl(startUrl) }
             return
@@ -152,7 +154,7 @@ public class CfAccessWebViewLogin(
     /** Returns true (and finishes) when the WebView's cookie store already holds a valid token for the host. */
     private fun checkCookie(): Boolean {
         if (finished) return true
-        val token = usableAccessCookie(CookieManager.getInstance().getCookie("https://$host/"), refusedJwt, nowMillis(), expirySkewMillis)
+        val token = usableAccessCookie(CookieManager.getInstance().getCookie("https://$host/"), refusedJwts, nowMillis(), expirySkewMillis)
             ?: return false
         tokenStore.put(host, token)
         CookieManager.getInstance().flush()
@@ -232,29 +234,49 @@ internal fun shouldDropJarCookie(
 ): Boolean = jar != null && (refused || jar.isExpired(nowMillis, skewMillis))
 
 /** The first `CF_Authorization` value in [cookieHeader] that parses as a token, expired or not, or null. */
-internal fun firstAccessCookie(cookieHeader: String?): AccessToken? {
-    if (cookieHeader.isNullOrBlank()) return null
-    for (part in cookieHeader.split(';')) {
-        val token = AccessToken.fromCookieHeader(part)
-        if (token != null) return token
-    }
-    return null
+internal fun firstAccessCookie(cookieHeader: String?): AccessToken? = accessCookies(cookieHeader).firstOrNull()
+
+/** Every `CF_Authorization` value in [cookieHeader] that parses as a token, expired or not, in header order. */
+internal fun accessCookies(cookieHeader: String?): List<AccessToken> {
+    if (cookieHeader.isNullOrBlank()) return emptyList()
+    return cookieHeader.split(';').mapNotNull { AccessToken.fromCookieHeader(it) }
+}
+
+/** What [CfAccessWebViewLogin.start] does before loading: whether to drop the host's cookie, and which to refuse. */
+internal class StartPlan(val drop: Boolean, val refusedJwts: Set<String>)
+
+/**
+ * The WebView can send more than one `CF_Authorization` cookie to the host (one for the host and one set for a parent
+ * domain), and the challenge doesn't say which one Access refused. So when Access refused the token, every copy is
+ * refused, not just the first. Without a refusal, the cookie is dropped for expiry only when no copy is usable: a stale
+ * parent-domain copy the delete can't reach must not make every start delete a good host cookie and sign in again.
+ *
+ * Limits: the delete only reaches the host cookie. A parent-domain copy that is still valid but wasn't the refused one
+ * is refused too, and if Access takes it without issuing a new cookie the sign-in waits on the page. If every copy is
+ * stale, each start still drops the host cookie and loads with the parent-domain one. Both need a `CF_Authorization`
+ * cookie set for a parent domain, which the delete can't reach.
+ */
+internal fun startPlan(cookieHeader: String?, refused: Boolean, nowMillis: Long, skewMillis: Long): StartPlan {
+    val jar = accessCookies(cookieHeader)
+    if (jar.isEmpty()) return StartPlan(drop = false, refusedJwts = emptySet())
+    if (refused) return StartPlan(drop = true, refusedJwts = jar.mapTo(LinkedHashSet()) { it.jwt })
+    return StartPlan(drop = jar.all { it.isExpired(nowMillis, skewMillis) }, refusedJwts = emptySet())
 }
 
 /**
- * The first `CF_Authorization` value in [cookieHeader] that is neither [refusedJwt] nor expired, or null. Takes the
- * first usable one, so a leftover refused cookie (another path or domain) can't block a fresh one.
+ * The first `CF_Authorization` value in [cookieHeader] that is neither in [refusedJwts] nor expired, or null. Takes
+ * the first usable one, so a leftover refused cookie (say one set for a parent domain) can't block a fresh one.
  */
 internal fun usableAccessCookie(
     cookieHeader: String?,
-    refusedJwt: String?,
+    refusedJwts: Set<String>,
     nowMillis: Long,
     skewMillis: Long,
 ): AccessToken? {
     if (cookieHeader.isNullOrBlank()) return null
     for (part in cookieHeader.split(';')) {
         val token = AccessToken.fromCookieHeader(part) ?: continue
-        if (token.jwt != refusedJwt && !token.isExpired(nowMillis, skewMillis)) return token
+        if (token.jwt !in refusedJwts && !token.isExpired(nowMillis, skewMillis)) return token
     }
     return null
 }
