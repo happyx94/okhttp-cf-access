@@ -41,6 +41,14 @@ private class ReadmeActivity : Activity() {
         }.start(e.challenge.url.toString())
     }
 
+    // "If you changed expirySkewMillis": the host forms take the skew too.
+    fun customSkew(context: Context, webView: WebView, host: String, startUrl: String, skew: Long) {
+        startActivityForResult(CfAccessLoginActivity.intent(context, host, startUrl, skew), REQ_CF_LOGIN)
+        val login = CfAccessWebViewLogin(webView, host, tokens) { }
+        login.expirySkewMillis = skew
+        login.start(startUrl)
+    }
+
     fun signOut(cfAccess: CfAccess, host: String) {
         cfAccess.signOut(host)
         CfAccessWebViewLogin.clearSession(host)

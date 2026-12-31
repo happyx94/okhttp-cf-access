@@ -14,6 +14,7 @@ import java.util.Base64
 class CookieDecisionsTest {
     private val now = 1_800_000_000_000L
     private val nowS = now / 1000
+    private val defaultSkew = AccessToken.DEFAULT_SKEW_MILLIS
 
     private fun b64(s: String) = Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray())
 
@@ -22,61 +23,61 @@ class CookieDecisionsTest {
 
     @Test
     fun freshLaunchKeepsAValidCookie() {
-        assertFalse(shouldDropJarCookie(AccessToken(jwt(nowS + 3600)), refused = false, nowMillis = now))
+        assertFalse(shouldDropJarCookie(AccessToken(jwt(nowS + 3600)), refused = false, nowMillis = now, skewMillis = defaultSkew))
     }
 
     @Test
     fun refusedTokenIsDropped() {
-        assertTrue(shouldDropJarCookie(AccessToken(jwt(nowS + 3600)), refused = true, nowMillis = now))
+        assertTrue(shouldDropJarCookie(AccessToken(jwt(nowS + 3600)), refused = true, nowMillis = now, skewMillis = defaultSkew))
     }
 
     @Test
     fun cookieWithinTheSkewIsDropped() {
-        assertTrue(shouldDropJarCookie(AccessToken(jwt(nowS + 10)), refused = false, nowMillis = now))
+        assertTrue(shouldDropJarCookie(AccessToken(jwt(nowS + 10)), refused = false, nowMillis = now, skewMillis = defaultSkew))
     }
 
     @Test
     fun noCookieNothingToDrop() {
-        assertFalse(shouldDropJarCookie(null, refused = true, nowMillis = now))
+        assertFalse(shouldDropJarCookie(null, refused = true, nowMillis = now, skewMillis = defaultSkew))
     }
 
     @Test
     fun refusedJwtIsNeverUsable() {
         val old = jwt(nowS + 3600, "old")
-        assertNull(usableAccessCookie("CF_Authorization=$old", old, now))
+        assertNull(usableAccessCookie("CF_Authorization=$old", old, now, defaultSkew))
     }
 
     @Test
     fun newJwtIsUsable() {
         val old = jwt(nowS + 3600, "old")
         val new = jwt(nowS + 7200, "new")
-        assertEquals(new, usableAccessCookie("x=1; CF_Authorization=$new", old, now)?.jwt)
+        assertEquals(new, usableAccessCookie("x=1; CF_Authorization=$new", old, now, defaultSkew)?.jwt)
     }
 
     @Test
     fun leftoverRefusedCookieDoesNotHideAFreshOne() {
         val old = jwt(nowS + 3600, "old")
         val new = jwt(nowS + 7200, "new")
-        assertEquals(new, usableAccessCookie("CF_Authorization=$old; CF_Authorization=$new", old, now)?.jwt)
+        assertEquals(new, usableAccessCookie("CF_Authorization=$old; CF_Authorization=$new", old, now, defaultSkew)?.jwt)
     }
 
     @Test
     fun expiredCookieIsNotUsable() {
-        assertNull(usableAccessCookie("CF_Authorization=${jwt(nowS + 5)}", null, now))
-        assertNull(usableAccessCookie(null, null, now))
+        assertNull(usableAccessCookie("CF_Authorization=${jwt(nowS + 5)}", null, now, defaultSkew))
+        assertNull(usableAccessCookie(null, null, now, defaultSkew))
     }
 
     @Test
     fun aBrokenFirstValueDoesNotHideTheNext() {
         val good = jwt(nowS + 3600, "good")
-        assertEquals(good, usableAccessCookie("CF_Authorization=notajwt; CF_Authorization=$good", null, now)?.jwt)
+        assertEquals(good, usableAccessCookie("CF_Authorization=notajwt; CF_Authorization=$good", null, now, defaultSkew)?.jwt)
     }
 
     @Test
     fun firstAccessCookieReturnsAnExpiredOneSoItCanBeDropped() {
         val expired = jwt(nowS - 60)
         assertEquals(expired, firstAccessCookie("x=1; CF_Authorization=$expired")?.jwt)
-        assertTrue(shouldDropJarCookie(firstAccessCookie("CF_Authorization=$expired"), refused = false, nowMillis = now))
+        assertTrue(shouldDropJarCookie(firstAccessCookie("CF_Authorization=$expired"), refused = false, nowMillis = now, skewMillis = defaultSkew))
     }
 
     @Test
@@ -90,21 +91,22 @@ class CookieDecisionsTest {
     @Test
     fun aLargerSkewDropsACookieTheDefaultWouldKeep() {
         val fourMinutesLeft = AccessToken(jwt(nowS + 240))
-        assertFalse(shouldDropJarCookie(fourMinutesLeft, refused = false, nowMillis = now))
+        assertFalse(shouldDropJarCookie(fourMinutesLeft, refused = false, nowMillis = now, skewMillis = defaultSkew))
         assertTrue(shouldDropJarCookie(fourMinutesLeft, refused = false, nowMillis = now, skewMillis = 300_000))
     }
 
     @Test
     fun aLargerSkewRejectsACookieTheInterceptorWouldDrop() {
         val c = jwt(nowS + 240)
-        assertEquals(c, usableAccessCookie("CF_Authorization=$c", null, now)?.jwt)
+        assertEquals(c, usableAccessCookie("CF_Authorization=$c", null, now, defaultSkew)?.jwt)
         assertNull(usableAccessCookie("CF_Authorization=$c", null, now, skewMillis = 300_000))
     }
 
     @Test
     fun webViewDecisionsMatchTheInterceptorForTheSameSkew() {
         for (skew in listOf(0L, 30_000L, 300_000L, 3_600_000L)) {
-            for (left in listOf(1L, 29L, 31L, 240L, 299L, 301L, 3_599L, 3_601L)) {
+            // skew / 1000 is the exact boundary: a cookie with exactly the skew left counts as expired.
+            for (left in listOf(1L, 29L, 31L, 240L, 299L, 301L, 3_599L, 3_601L, skew / 1000)) {
                 val token = AccessToken(jwt(nowS + left))
                 val coreDrops = token.isExpired(now, skew)
                 assertEquals("skew=$skew left=$left", coreDrops, shouldDropJarCookie(token, false, now, skew))
@@ -115,5 +117,12 @@ class CookieDecisionsTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun aHugeSkewDropsEverythingInsteadOfWrapping() {
+        val token = AccessToken(jwt(nowS + 3600))
+        assertTrue(shouldDropJarCookie(token, refused = false, nowMillis = now, skewMillis = Long.MAX_VALUE))
+        assertNull(usableAccessCookie("CF_Authorization=${token.jwt}", null, now, Long.MAX_VALUE))
     }
 }

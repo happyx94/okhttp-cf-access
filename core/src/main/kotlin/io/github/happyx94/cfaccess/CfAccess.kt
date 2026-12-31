@@ -365,7 +365,10 @@ public class CfAccess private constructor(b: Builder) {
         /** Store `CF_Authorization` cookies that Access sets in responses. Default true. */
         public fun captureSetCookie(capture: Boolean): Builder = apply { captureSetCookie = capture }
 
-        /** Treat tokens as expired this long before `exp`. Default [AccessToken.DEFAULT_SKEW_MILLIS]. */
+        /**
+         * Treat tokens as expired this long before `exp`. Default [AccessToken.DEFAULT_SKEW_MILLIS]. Keep it well below
+         * the Access application's session duration, or no fresh token ever has more than the skew left.
+         */
         public fun expirySkewMillis(millis: Long): Builder = apply {
             require(millis >= 0) { "skew must be >= 0" }
             skewMillis = millis

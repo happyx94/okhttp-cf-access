@@ -1,0 +1,182 @@
+public final class io/github/happyx94/cfaccess/AccessChallenge {
+	public fun <init> (Ljava/lang/String;Lokhttp3/HttpUrl;Lokhttp3/HttpUrl;Lio/github/happyx94/cfaccess/AccessChallengeReason;ILjava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Lokhttp3/HttpUrl;Lokhttp3/HttpUrl;Lio/github/happyx94/cfaccess/AccessChallengeReason;ILjava/lang/String;ZJ)V
+	public final fun getCfRay ()Ljava/lang/String;
+	public final fun getExpirySkewMillis ()J
+	public final fun getHost ()Ljava/lang/String;
+	public final fun getLoginUrl ()Lokhttp3/HttpUrl;
+	public final fun getReason ()Lio/github/happyx94/cfaccess/AccessChallengeReason;
+	public final fun getStatusCode ()I
+	public final fun getTokenRejected ()Z
+	public final fun getUrl ()Lokhttp3/HttpUrl;
+	public final fun isLoginFixable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/happyx94/cfaccess/AccessChallengeReason : java/lang/Enum {
+	public static final field ACCESS_DENIED Lio/github/happyx94/cfaccess/AccessChallengeReason;
+	public static final field LOGIN_REQUIRED Lio/github/happyx94/cfaccess/AccessChallengeReason;
+	public static final field SERVICE_TOKEN_REJECTED Lio/github/happyx94/cfaccess/AccessChallengeReason;
+	public static final field TOKEN_EXPIRED Lio/github/happyx94/cfaccess/AccessChallengeReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/happyx94/cfaccess/AccessChallengeReason;
+	public static fun values ()[Lio/github/happyx94/cfaccess/AccessChallengeReason;
+}
+
+public final class io/github/happyx94/cfaccess/AccessDeniedException : io/github/happyx94/cfaccess/CfAccessException {
+	public fun <init> (Lio/github/happyx94/cfaccess/AccessChallenge;)V
+}
+
+public abstract interface class io/github/happyx94/cfaccess/AccessLoginHandler {
+	public abstract fun onLoginRequired (Lio/github/happyx94/cfaccess/AccessChallenge;)Z
+}
+
+public final class io/github/happyx94/cfaccess/AccessLoginRequiredException : io/github/happyx94/cfaccess/CfAccessException {
+	public fun <init> (Lio/github/happyx94/cfaccess/AccessChallenge;)V
+}
+
+public final class io/github/happyx94/cfaccess/AccessToken {
+	public static final field COOKIE_NAME Ljava/lang/String;
+	public static final field Companion Lio/github/happyx94/cfaccess/AccessToken$Companion;
+	public static final field DEFAULT_SKEW_MILLIS J
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public static final fun fromCookieHeader (Ljava/lang/String;)Lio/github/happyx94/cfaccess/AccessToken;
+	public final fun getEmail ()Ljava/lang/String;
+	public final fun getExpiresAtMillis ()Ljava/lang/Long;
+	public final fun getIssuedAtMillis ()Ljava/lang/Long;
+	public final fun getJwt ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isExpired (JJ)Z
+	public static synthetic fun isExpired$default (Lio/github/happyx94/cfaccess/AccessToken;JJILjava/lang/Object;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/happyx94/cfaccess/AccessToken$Companion {
+	public final fun fromCookieHeader (Ljava/lang/String;)Lio/github/happyx94/cfaccess/AccessToken;
+}
+
+public abstract interface class io/github/happyx94/cfaccess/AccessTokenStore {
+	public abstract fun get (Ljava/lang/String;)Lio/github/happyx94/cfaccess/AccessToken;
+	public abstract fun put (Ljava/lang/String;Lio/github/happyx94/cfaccess/AccessToken;)V
+	public abstract fun remove (Ljava/lang/String;)V
+}
+
+public final class io/github/happyx94/cfaccess/CfAccess {
+	public static final field Companion Lio/github/happyx94/cfaccess/CfAccess$Companion;
+	public static final field HEADER_ACCESS_TOKEN Ljava/lang/String;
+	public static final field HEADER_CLIENT_ID Ljava/lang/String;
+	public static final field HEADER_CLIENT_SECRET Ljava/lang/String;
+	public synthetic fun <init> (Lio/github/happyx94/cfaccess/CfAccess$Builder;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun appliesTo (Lokhttp3/HttpUrl;)Z
+	public final fun credentialHeaders (Lokhttp3/HttpUrl;)Lokhttp3/Headers;
+	public final fun credentialHeaders (Lokhttp3/HttpUrl;Z)Lokhttp3/Headers;
+	public static synthetic fun credentialHeaders$default (Lio/github/happyx94/cfaccess/CfAccess;Lokhttp3/HttpUrl;ZILjava/lang/Object;)Lokhttp3/Headers;
+	public final fun getApplicationInterceptor ()Lokhttp3/Interceptor;
+	public final fun getHosts ()Lio/github/happyx94/cfaccess/HostMatcher;
+	public final fun getNetworkInterceptor ()Lokhttp3/Interceptor;
+	public final fun getTokenPlacement ()Lio/github/happyx94/cfaccess/TokenPlacement;
+	public final fun getTokenStore ()Lio/github/happyx94/cfaccess/AccessTokenStore;
+	public final fun install (Lokhttp3/OkHttpClient$Builder;)Lokhttp3/OkHttpClient$Builder;
+	public final fun newWebSocket (Lokhttp3/OkHttpClient;Lokhttp3/Request;Lokhttp3/WebSocketListener;)Lokhttp3/WebSocket;
+	public final fun signOut (Ljava/lang/String;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/happyx94/cfaccess/CfAccess$Builder {
+	public fun <init> ()V
+	public final fun allowInsecureHttp (Z)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun build ()Lio/github/happyx94/cfaccess/CfAccess;
+	public final fun captureSetCookie (Z)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun challengeDetector (Lio/github/happyx94/cfaccess/ChallengeDetector;)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun expirySkewMillis (J)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun loginHandler (Lio/github/happyx94/cfaccess/AccessLoginHandler;)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun protect ([Ljava/lang/String;)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun serviceToken (Lio/github/happyx94/cfaccess/ServiceToken;)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun serviceToken (Ljava/lang/String;Lio/github/happyx94/cfaccess/ServiceToken;)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun serviceTokenProvider (Lio/github/happyx94/cfaccess/ServiceTokenProvider;)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun tokenPlacement (Lio/github/happyx94/cfaccess/TokenPlacement;)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+	public final fun tokenStore (Lio/github/happyx94/cfaccess/AccessTokenStore;)Lio/github/happyx94/cfaccess/CfAccess$Builder;
+}
+
+public final class io/github/happyx94/cfaccess/CfAccess$Companion {
+}
+
+public class io/github/happyx94/cfaccess/CfAccessException : java/net/ProtocolException {
+	public fun <init> (Ljava/lang/String;Lio/github/happyx94/cfaccess/AccessChallenge;)V
+	public final fun getChallenge ()Lio/github/happyx94/cfaccess/AccessChallenge;
+}
+
+public final class io/github/happyx94/cfaccess/CfAccessKt {
+	public static final fun cfAccess (Lokhttp3/OkHttpClient$Builder;Lio/github/happyx94/cfaccess/CfAccess;)Lokhttp3/OkHttpClient$Builder;
+}
+
+public abstract interface class io/github/happyx94/cfaccess/ChallengeDetector {
+	public abstract fun detect (Lokhttp3/Response;)Lio/github/happyx94/cfaccess/AccessChallenge;
+}
+
+public final class io/github/happyx94/cfaccess/DefaultChallengeDetector : io/github/happyx94/cfaccess/ChallengeDetector {
+	public static final field INSTANCE Lio/github/happyx94/cfaccess/DefaultChallengeDetector;
+	public fun detect (Lokhttp3/Response;)Lio/github/happyx94/cfaccess/AccessChallenge;
+	public static final fun isAccessLoginUrl (Lokhttp3/HttpUrl;)Z
+	public static final fun isAccessResponse (Lokhttp3/Response;)Z
+}
+
+public final class io/github/happyx94/cfaccess/HostMatcher {
+	public static final field Companion Lio/github/happyx94/cfaccess/HostMatcher$Companion;
+	public synthetic fun <init> (Ljava/util/Set;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun isEmpty ()Z
+	public final fun matches (Ljava/lang/String;)Z
+	public static final fun of (Ljava/util/Collection;)Lio/github/happyx94/cfaccess/HostMatcher;
+	public static final fun of ([Ljava/lang/String;)Lio/github/happyx94/cfaccess/HostMatcher;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/happyx94/cfaccess/HostMatcher$Companion {
+	public final fun of (Ljava/util/Collection;)Lio/github/happyx94/cfaccess/HostMatcher;
+	public final fun of ([Ljava/lang/String;)Lio/github/happyx94/cfaccess/HostMatcher;
+}
+
+public final class io/github/happyx94/cfaccess/InMemoryAccessTokenStore : io/github/happyx94/cfaccess/AccessTokenStore {
+	public fun <init> ()V
+	public final fun clear ()V
+	public fun get (Ljava/lang/String;)Lio/github/happyx94/cfaccess/AccessToken;
+	public fun put (Ljava/lang/String;Lio/github/happyx94/cfaccess/AccessToken;)V
+	public fun remove (Ljava/lang/String;)V
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/happyx94/cfaccess/LoggingRedactionKt {
+	public static final fun redactCfAccessHeaders (Lokhttp3/logging/HttpLoggingInterceptor;)Lokhttp3/logging/HttpLoggingInterceptor;
+}
+
+public final class io/github/happyx94/cfaccess/Redaction {
+	public static final field INSTANCE Lio/github/happyx94/cfaccess/Redaction;
+	public static final field MASK Ljava/lang/String;
+	public static final field SENSITIVE_HEADERS Ljava/util/Set;
+	public static final fun headersToString (Lokhttp3/Headers;)Ljava/lang/String;
+	public static final fun isSensitiveHeader (Ljava/lang/String;)Z
+	public static final fun redactUrl (Lokhttp3/HttpUrl;)Ljava/lang/String;
+}
+
+public final class io/github/happyx94/cfaccess/ServiceToken {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClientId ()Ljava/lang/String;
+	public final fun getClientSecret ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/happyx94/cfaccess/ServiceTokenProvider {
+	public abstract fun serviceTokenFor (Ljava/lang/String;)Lio/github/happyx94/cfaccess/ServiceToken;
+}
+
+public final class io/github/happyx94/cfaccess/TokenPlacement : java/lang/Enum {
+	public static final field COOKIE Lio/github/happyx94/cfaccess/TokenPlacement;
+	public static final field HEADER Lio/github/happyx94/cfaccess/TokenPlacement;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/happyx94/cfaccess/TokenPlacement;
+	public static fun values ()[Lio/github/happyx94/cfaccess/TokenPlacement;
+}
+

@@ -102,7 +102,8 @@ then drop the WebView's copy before signing in, so the refused token isn't hande
 
 If you changed `expirySkewMillis`, the helpers built from a challenge use the same value. With the host forms, pass it
 too (`CfAccessLoginActivity.intent(context, host, startUrl, skew)` or `login.expirySkewMillis = skew`), or the
-interceptor drops each new cookie at once and asks you to sign in again.
+interceptor drops each new cookie at once and asks you to sign in again. Keep the skew well below the Access
+application's session duration, or no fresh cookie ever has more than the skew left and the sign-in never finishes.
 
 Why a WebView and not Custom Tabs? A WebView is the only in-app browser whose cookies your app can read (through
 `android.webkit.CookieManager`). Custom Tabs and the system browser keep their cookies to themselves, so there's no

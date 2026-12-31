@@ -42,8 +42,8 @@ public enum class AccessChallengeReason {
  *   kept in memory only; after a restart, an app that persists tokens should call the WebView helper's
  *   `clearSession(host)` itself if it saw this flag.
  * @property expirySkewMillis how early the [CfAccess] that saw this challenge treats tokens as expired
- *   ([CfAccess.Builder.expirySkewMillis]). The Android helpers use it, so they never accept a cookie that the
- *   interceptor would drop at once.
+ *   ([CfAccess.Builder.expirySkewMillis]). The Android helpers use the same margin as the interceptor, so a cookie
+ *   they accept isn't one the interceptor already treats as expired.
  */
 public class AccessChallenge(
     public val host: String,

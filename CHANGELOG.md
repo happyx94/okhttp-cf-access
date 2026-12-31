@@ -5,13 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+The next release will be 0.2.0 rather than 0.1.3, since it adds public API. Code built against 0.1.2 keeps
+working without a recompile.
+
 ### Added
 - `AccessChallenge.tokenRejected`: true when Access refused the host's stored token and no other token has been sent
   since.
 - Android: `CfAccessLoginActivity.resultFrom(resultCode, data)` returns the host along with the token, so callers don't
   have to keep the challenge while the sign-in screen is open.
 - `AccessChallenge.expirySkewMillis`, the skew of the `CfAccess` that threw it. Android: `CfAccessWebViewLogin` has an
-  `expirySkewMillis` property and `CfAccessLoginActivity.intent(context, host, startUrl, expirySkewMillis)` takes one.
+  `expirySkewMillis` property, and a new `CfAccessLoginActivity.intent(context, host, startUrl, expirySkewMillis)`
+  overload takes one. The existing `intent(context, host[, startUrl])` is unchanged.
 
 ### Fixed
 - A sign-in after Access refused the stored token (a revoked session, say) no longer hands the same token back.
@@ -29,6 +33,8 @@ All notable changes to this project are documented here. The format follows
 - Android: the sign-in screen is padded for the system bars, display cutout and keyboard, so it no longer draws under
   them in apps targeting API 35+ on Android 15+. The screen now asks for `adjustResize` so the keyboard isn't handled
   twice.
+- A very large `expirySkewMillis` (say `Long.MAX_VALUE`) made every token look fresh, because `now + skew` wrapped
+  around. It now saturates, so such a skew treats every token with an `exp` as expired.
 - README: the install section still said the artifacts weren't on Maven Central.
 
 ## [0.1.2] - 2026-12-21

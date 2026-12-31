@@ -4,6 +4,7 @@ kotlin = "2.4.21"
 okhttp = "4.12.1"
 junit = "4.13.2"
 mavenPublish = "0.37.0"
+bcv = "0.18.2"
 
 [libraries]
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
@@ -15,3 +16,4 @@ junit = { module = "junit:junit", version.ref = "junit" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "mavenPublish" }
+kotlinx-bcv = { id = "org.jetbrains.kotlinx.binary-compatibility-validator", version.ref = "bcv" }

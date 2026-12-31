@@ -400,6 +400,41 @@ class LoginRetryTest {
     }
 
     @Test
+    fun newerTokenStoredDuringTheRecordUndoesIt() {
+        val newer = AccessToken(TestJwt.make(NOW_S + 7200, email = "newer@example.com"))
+        store.put("localhost", fresh)
+        var gets = 0
+        val racy = object : AccessTokenStore by store {
+            override fun get(host: String): AccessToken? {
+                gets++
+                // 1 = prepare(), 2 = examine() "current", 3 = examine() "after", 4 = removeIfSame()
+                if (gets == 3) store.put(host, newer)
+                return store.get(host)
+            }
+        }
+        val c = client(CfAccess.Builder().protect("localhost").tokenStore(racy).testDefaults().build())
+        server.enqueue(redirect())
+        try {
+            c.newCall(Request.Builder().url(server.localhostUrl()).build()).execute().close()
+            fail()
+        } catch (e: AccessLoginRequiredException) {
+            assertFalse(e.challenge.tokenRejected)
+        }
+        val getsInFirstCall = gets
+        assertEquals(newer, store.get("localhost"))
+        // The refusal recorded in between was taken back: a later call with no token is not flagged.
+        store.remove("localhost")
+        server.enqueue(redirect())
+        try {
+            c.newCall(Request.Builder().url(server.localhostUrl()).build()).execute().close()
+            fail()
+        } catch (e: AccessLoginRequiredException) {
+            assertFalse(e.challenge.tokenRejected)
+        }
+        assertEquals("store reads in the first call", 4, getsInFirstCall)
+    }
+
+    @Test
     fun sameTokenSentAgainKeepsTheRefusal() {
         val c = client(CfAccess.Builder().protect("localhost").tokenStore(store).testDefaults().build())
         server.enqueue(redirect()) // A refused

@@ -38,9 +38,11 @@ import java.util.Locale
  * whose [AccessChallenge.tokenRejected] is set, [start] drops the WebView's cookie for the host itself. If you use
  * the host constructor, call [clearSession] first in that case.
  *
- * A cookie is only accepted if it has more than [expirySkewMillis] left. Built from an [AccessChallenge], that is the
- * skew of the [io.github.happyx94.cfaccess.CfAccess] that threw it. With the host constructor, set it to the value you
- * passed to `expirySkewMillis` if you changed it, or the interceptor drops each new token at once and asks again.
+ * A cookie is only accepted if it has more than [expirySkewMillis] left, the same margin the interceptor uses. Built
+ * from an [AccessChallenge], that is the skew of the [io.github.happyx94.cfaccess.CfAccess] that threw it. With the
+ * host constructor, set it to the value you passed to `expirySkewMillis` if you changed it, or the interceptor drops
+ * each new token at once and asks again. The skew must be well below the Access application's session duration, or
+ * no fresh cookie ever has more than the skew left and the sign-in never finishes.
  */
 public class CfAccessWebViewLogin(
     private val webView: WebView,
@@ -226,7 +228,7 @@ internal fun shouldDropJarCookie(
     jar: AccessToken?,
     refused: Boolean,
     nowMillis: Long,
-    skewMillis: Long = AccessToken.DEFAULT_SKEW_MILLIS,
+    skewMillis: Long,
 ): Boolean = jar != null && (refused || jar.isExpired(nowMillis, skewMillis))
 
 /** The first `CF_Authorization` value in [cookieHeader] that parses as a token, expired or not, or null. */
@@ -247,7 +249,7 @@ internal fun usableAccessCookie(
     cookieHeader: String?,
     refusedJwt: String?,
     nowMillis: Long,
-    skewMillis: Long = AccessToken.DEFAULT_SKEW_MILLIS,
+    skewMillis: Long,
 ): AccessToken? {
     if (cookieHeader.isNullOrBlank()) return null
     for (part in cookieHeader.split(';')) {

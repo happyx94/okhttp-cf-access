@@ -149,6 +149,14 @@ class AccessTokenTest {
     }
 
     @Test
+    fun aHugeSkewSaturatesInsteadOfWrapping() {
+        val t = AccessToken(TestJwt.make(NOW_S + 3600))
+        assertTrue(t.isExpired(NOW_MS, Long.MAX_VALUE))
+        assertTrue(t.isExpired(NOW_MS, Long.MAX_VALUE - NOW_MS + 1))
+        assertFalse(t.isExpired(NOW_MS, 0))
+    }
+
+    @Test
     fun tokenWithoutExpNeverExpiresLocally() {
         val t = AccessToken(TestJwt.make(null))
         assertNull(t.expiresAtMillis)

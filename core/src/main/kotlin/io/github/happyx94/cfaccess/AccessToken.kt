@@ -35,7 +35,14 @@ public class AccessToken(public val jwt: String) {
     /** True when the token has an `exp` that has passed, counting [skewMillis] early. Tokens without `exp` never expire here. */
     public fun isExpired(nowMillis: Long, skewMillis: Long = DEFAULT_SKEW_MILLIS): Boolean {
         val exp = expiresAtMillis ?: return false
-        return nowMillis + skewMillis >= exp
+        // Saturate, so a huge skew can't wrap around and make every token look fresh.
+        val sum = nowMillis + skewMillis
+        val limit = if ((nowMillis xor sum) and (skewMillis xor sum) < 0) {
+            if (skewMillis > 0) Long.MAX_VALUE else Long.MIN_VALUE
+        } else {
+            sum
+        }
+        return limit >= exp
     }
 
     override fun toString(): String = "AccessToken(jwt=${Redaction.MASK}, expiresAtMillis=$expiresAtMillis)"

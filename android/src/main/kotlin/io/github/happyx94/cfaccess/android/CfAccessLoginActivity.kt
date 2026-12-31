@@ -141,18 +141,18 @@ public class CfAccessLoginActivity : Activity() {
         private const val EXTRA_TOKEN_REJECTED: String = "io.github.happyx94.cfaccess.TOKEN_REJECTED"
         private const val EXTRA_SKEW: String = "io.github.happyx94.cfaccess.EXPIRY_SKEW"
 
-        /**
-         * Intent that signs in to [host], starting at [startUrl] (default: the host's root). Pass the
-         * [expirySkewMillis] you gave `CfAccess.Builder.expirySkewMillis` if you changed it.
-         */
+        /** Intent that signs in to [host], starting at [startUrl] (default: the host's root). */
         @JvmStatic
         @JvmOverloads
-        public fun intent(
-            context: Context,
-            host: String,
-            startUrl: String = "https://$host/",
-            expirySkewMillis: Long = AccessToken.DEFAULT_SKEW_MILLIS,
-        ): Intent {
+        public fun intent(context: Context, host: String, startUrl: String = "https://$host/"): Intent =
+            intent(context, host, startUrl, AccessToken.DEFAULT_SKEW_MILLIS)
+
+        /**
+         * Like [intent], with the skew you gave `CfAccess.Builder.expirySkewMillis`. Pass it if you changed it, so the
+         * screen doesn't accept a cookie the interceptor already treats as expired.
+         */
+        @JvmStatic
+        public fun intent(context: Context, host: String, startUrl: String, expirySkewMillis: Long): Intent {
             require(expirySkewMillis >= 0) { "skew must be >= 0" }
             return Intent(context, CfAccessLoginActivity::class.java)
                 .putExtra(EXTRA_HOST, host)
