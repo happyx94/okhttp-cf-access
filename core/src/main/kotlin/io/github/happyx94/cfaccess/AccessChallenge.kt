@@ -34,6 +34,13 @@ public enum class AccessChallengeReason {
  *   or `https://<host>/cdn-cgi/access/login/...`), or null when Access answered 401/403 without one.
  * @property statusCode the HTTP status Access answered with.
  * @property cfRay the `CF-RAY` header, useful when asking Cloudflare support.
+ * @property tokenRejected true when Access refused this host's stored [AccessToken] (the session was revoked, or
+ *   the edge's clock says it expired) and no other token has been sent since, so it also stays set on later
+ *   challenges that went out without a token. The refused token has already been removed from the
+ *   [AccessTokenStore]. A browser or WebView that still holds the `CF_Authorization` cookie must drop it too, or the next
+ *   sign-in hands the refused token straight back. The Android helpers do this when given the challenge. The mark is
+ *   kept in memory only; after a restart, an app that persists tokens should call the WebView helper's
+ *   `clearSession(host)` itself if it saw this flag.
  */
 public class AccessChallenge(
     public val host: String,
@@ -42,16 +49,27 @@ public class AccessChallenge(
     public val reason: AccessChallengeReason,
     public val statusCode: Int,
     public val cfRay: String?,
+    public val tokenRejected: Boolean,
 ) {
+    public constructor(
+        host: String,
+        url: HttpUrl,
+        loginUrl: HttpUrl?,
+        reason: AccessChallengeReason,
+        statusCode: Int,
+        cfRay: String?,
+    ) : this(host, url, loginUrl, reason, statusCode, cfRay, false)
+
     /** True for reasons an interactive sign-in can fix ([AccessChallengeReason.LOGIN_REQUIRED], [AccessChallengeReason.TOKEN_EXPIRED]). */
     public val isLoginFixable: Boolean
         get() = reason == AccessChallengeReason.LOGIN_REQUIRED || reason == AccessChallengeReason.TOKEN_EXPIRED
 
-    internal fun withReason(r: AccessChallengeReason) = AccessChallenge(host, url, loginUrl, r, statusCode, cfRay)
+    internal fun withReason(r: AccessChallengeReason, rejected: Boolean) =
+        AccessChallenge(host, url, loginUrl, r, statusCode, cfRay, rejected)
 
     override fun toString(): String =
         "AccessChallenge(host=$host, reason=$reason, status=$statusCode, url=${Redaction.redactUrl(url)}, " +
-            "loginUrl=${loginUrl?.let { Redaction.redactUrl(it) }}, cfRay=$cfRay)"
+            "loginUrl=${loginUrl?.let { Redaction.redactUrl(it) }}, cfRay=$cfRay, tokenRejected=$tokenRejected)"
 }
 
 /**

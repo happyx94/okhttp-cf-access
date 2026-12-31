@@ -35,6 +35,7 @@ kotlin {
 
 dependencies {
     api(project(":core"))
+    testImplementation(libs.junit)
 }
 
 mavenPublishing {
@@ -76,9 +77,4 @@ mavenPublishing {
             url.set("https://github.com/happyx94/okhttp-cf-access/issues")
         }
     }
-}
-
-// src/test only holds README snippets that must compile; there are no tests to run.
-tasks.withType<Test>().configureEach {
-    failOnNoDiscoveredTests.set(false)
 }

@@ -82,6 +82,9 @@ public class CfAccess private constructor(b: Builder) {
 
     private val loginLocks = ConcurrentHashMap<String, Any>()
 
+    /** Per host, the stored token Access last refused, until a different token is sent or the host is signed out. */
+    private val refused = ConcurrentHashMap<String, AccessToken>()
+
     init {
         require(!hosts.isEmpty) { "CfAccess needs at least one protected host: call protect(...) or serviceToken(host, ...)" }
     }
@@ -112,7 +115,9 @@ public class CfAccess private constructor(b: Builder) {
 
     /** Forgets the stored sign-in for [host]. */
     public fun signOut(host: String) {
-        tokenStore.remove(host.lowercase(Locale.ROOT))
+        val h = host.lowercase(Locale.ROOT)
+        tokenStore.remove(h)
+        refused.remove(h)
     }
 
     /**
@@ -176,6 +181,8 @@ public class CfAccess private constructor(b: Builder) {
                 droppedExpired = true
             } else if (attachToken(request, builder, stored)) {
                 sentToken = stored
+                // A different token is going out, so an earlier refusal no longer applies.
+                refused[host]?.let { if (it != stored) refused.remove(host, it) }
                 if (tokenPlacement == TokenPlacement.COOKIE && isWebSocketUpgrade(request) &&
                     request.header(HEADER_ACCESS_TOKEN) == null
                 ) {
@@ -201,10 +208,16 @@ public class CfAccess private constructor(b: Builder) {
         }
         val sent = prepared.sentToken
         if (sent != null && reason == AccessChallengeReason.LOGIN_REQUIRED) {
-            // The edge no longer accepts this token (revoked, or expired by the server's clock): forget it.
+            // The edge no longer accepts this token (revoked, or expired by the server's clock): forget it, and
+            // remember the refusal so later challenges on this host (sent without a token) still report it.
+            // Record first, so a call that finds the store empty in between still sees the refusal. Skip it when a
+            // newer token is already stored: this answer is late, and that one is fine.
+            val current = tokenStore.get(host)
+            if (current == null || current == sent) refused[host] = sent
             removeIfSame(host, sent)
         }
-        val challenge = detected.withReason(reason)
+        val rejected = reason == AccessChallengeReason.LOGIN_REQUIRED && refused.containsKey(host)
+        val challenge = detected.withReason(reason, rejected)
         throw if (challenge.isLoginFixable) AccessLoginRequiredException(challenge) else AccessDeniedException(challenge)
     }
 

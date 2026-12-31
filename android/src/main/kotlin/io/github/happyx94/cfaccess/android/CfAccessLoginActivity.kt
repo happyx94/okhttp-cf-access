@@ -69,6 +69,8 @@ public class CfAccessLoginActivity : Activity() {
             finish()
         }.also {
             it.onHistoryChanged = ::syncBackCallback
+            // Only on first creation: after a recreate the cookie may already be the fresh one.
+            it.dropRejectedCookie = savedInstanceState == null && intent.getBooleanExtra(EXTRA_TOKEN_REJECTED, false)
             it.start(startUrl)
         }
     }
@@ -120,7 +122,7 @@ public class CfAccessLoginActivity : Activity() {
     }
 
     override fun onDestroy() {
-        login?.onHistoryChanged = null
+        login?.detach()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
         }
@@ -135,6 +137,7 @@ public class CfAccessLoginActivity : Activity() {
         public const val EXTRA_HOST: String = "io.github.happyx94.cfaccess.HOST"
         public const val EXTRA_START_URL: String = "io.github.happyx94.cfaccess.START_URL"
         private const val EXTRA_TOKEN = "io.github.happyx94.cfaccess.TOKEN"
+        private const val EXTRA_TOKEN_REJECTED: String = "io.github.happyx94.cfaccess.TOKEN_REJECTED"
 
         /** Intent that signs in to [host], starting at [startUrl] (default: the host's root). */
         @JvmStatic
@@ -142,11 +145,14 @@ public class CfAccessLoginActivity : Activity() {
         public fun intent(context: Context, host: String, startUrl: String = "https://$host/"): Intent =
             Intent(context, CfAccessLoginActivity::class.java).putExtra(EXTRA_HOST, host).putExtra(EXTRA_START_URL, startUrl)
 
-        /** Intent for a challenge thrown by the OkHttp interceptor; starts at the challenged URL. */
+        /**
+         * Intent for a challenge thrown by the OkHttp interceptor; starts at the challenged URL. When Access refused
+         * the stored token ([AccessChallenge.tokenRejected]), the screen drops the WebView's copy of it first.
+         */
         @JvmStatic
         public fun intent(context: Context, challenge: AccessChallenge): Intent {
             val start = if (challenge.url.isHttps) challenge.url.toString() else "https://${challenge.host}/"
-            return intent(context, challenge.host, start)
+            return intent(context, challenge.host, start).putExtra(EXTRA_TOKEN_REJECTED, challenge.tokenRejected)
         }
 
         /** The token from a successful result, or null. */

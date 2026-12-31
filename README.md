@@ -95,6 +95,10 @@ The result carries the host, so nothing needs to survive your activity being rec
 To sign out, call `cfAccess.signOut(host)` and also `CfAccessWebViewLogin.clearSession(host)`, since the WebView
 keeps its own copy of the cookie.
 
+If Access refuses a stored token (a revoked session, say), the challenge has `tokenRejected` set. Both helpers above
+then drop the WebView's copy before signing in, so the refused token isn't handed straight back. If you build
+`CfAccessWebViewLogin` from a host instead of the challenge, call `clearSession(host)` first in that case.
+
 Why a WebView and not Custom Tabs? A WebView is the only in-app browser whose cookies your app can read (through
 `android.webkit.CookieManager`). Custom Tabs and the system browser keep their cookies to themselves, so there's no
 way to get the token out. Some identity providers, Google in particular, block sign-in inside a WebView. Offer
