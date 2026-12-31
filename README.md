@@ -98,6 +98,11 @@ keeps its own copy of the cookie.
 If Access refuses a stored token (a revoked session, say), the challenge has `tokenRejected` set. Both helpers above
 then drop the WebView's copy before signing in, so the refused token isn't handed straight back. If you build
 `CfAccessWebViewLogin` from a host instead of the challenge, call `clearSession(host)` first in that case.
+`tokenRejected` only tracks tokens from the `AccessTokenStore`; a login kept in an OkHttp `CookieJar` never sets it.
+
+If you changed `expirySkewMillis`, the helpers built from a challenge use the same value. With the host forms, pass it
+too (`CfAccessLoginActivity.intent(context, host, startUrl, skew)` or `login.expirySkewMillis = skew`), or the
+interceptor drops each new cookie at once and asks you to sign in again.
 
 Why a WebView and not Custom Tabs? A WebView is the only in-app browser whose cookies your app can read (through
 `android.webkit.CookieManager`). Custom Tabs and the system browser keep their cookies to themselves, so there's no

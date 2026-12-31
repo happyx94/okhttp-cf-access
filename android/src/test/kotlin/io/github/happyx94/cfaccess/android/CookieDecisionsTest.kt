@@ -71,4 +71,49 @@ class CookieDecisionsTest {
         val good = jwt(nowS + 3600, "good")
         assertEquals(good, usableAccessCookie("CF_Authorization=notajwt; CF_Authorization=$good", null, now)?.jwt)
     }
+
+    @Test
+    fun firstAccessCookieReturnsAnExpiredOneSoItCanBeDropped() {
+        val expired = jwt(nowS - 60)
+        assertEquals(expired, firstAccessCookie("x=1; CF_Authorization=$expired")?.jwt)
+        assertTrue(shouldDropJarCookie(firstAccessCookie("CF_Authorization=$expired"), refused = false, nowMillis = now))
+    }
+
+    @Test
+    fun firstAccessCookieSkipsABrokenValue() {
+        val good = jwt(nowS + 3600, "good")
+        assertEquals(good, firstAccessCookie("CF_Authorization=notajwt; CF_Authorization=$good")?.jwt)
+        assertNull(firstAccessCookie("x=1"))
+        assertNull(firstAccessCookie(null))
+    }
+
+    @Test
+    fun aLargerSkewDropsACookieTheDefaultWouldKeep() {
+        val fourMinutesLeft = AccessToken(jwt(nowS + 240))
+        assertFalse(shouldDropJarCookie(fourMinutesLeft, refused = false, nowMillis = now))
+        assertTrue(shouldDropJarCookie(fourMinutesLeft, refused = false, nowMillis = now, skewMillis = 300_000))
+    }
+
+    @Test
+    fun aLargerSkewRejectsACookieTheInterceptorWouldDrop() {
+        val c = jwt(nowS + 240)
+        assertEquals(c, usableAccessCookie("CF_Authorization=$c", null, now)?.jwt)
+        assertNull(usableAccessCookie("CF_Authorization=$c", null, now, skewMillis = 300_000))
+    }
+
+    @Test
+    fun webViewDecisionsMatchTheInterceptorForTheSameSkew() {
+        for (skew in listOf(0L, 30_000L, 300_000L, 3_600_000L)) {
+            for (left in listOf(1L, 29L, 31L, 240L, 299L, 301L, 3_599L, 3_601L)) {
+                val token = AccessToken(jwt(nowS + left))
+                val coreDrops = token.isExpired(now, skew)
+                assertEquals("skew=$skew left=$left", coreDrops, shouldDropJarCookie(token, false, now, skew))
+                assertEquals(
+                    "skew=$skew left=$left",
+                    coreDrops,
+                    usableAccessCookie("CF_Authorization=${token.jwt}", null, now, skew) == null,
+                )
+            }
+        }
+    }
 }

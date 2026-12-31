@@ -41,6 +41,9 @@ public enum class AccessChallengeReason {
  *   sign-in hands the refused token straight back. The Android helpers do this when given the challenge. The mark is
  *   kept in memory only; after a restart, an app that persists tokens should call the WebView helper's
  *   `clearSession(host)` itself if it saw this flag.
+ * @property expirySkewMillis how early the [CfAccess] that saw this challenge treats tokens as expired
+ *   ([CfAccess.Builder.expirySkewMillis]). The Android helpers use it, so they never accept a cookie that the
+ *   interceptor would drop at once.
  */
 public class AccessChallenge(
     public val host: String,
@@ -50,6 +53,7 @@ public class AccessChallenge(
     public val statusCode: Int,
     public val cfRay: String?,
     public val tokenRejected: Boolean,
+    public val expirySkewMillis: Long,
 ) {
     public constructor(
         host: String,
@@ -58,14 +62,18 @@ public class AccessChallenge(
         reason: AccessChallengeReason,
         statusCode: Int,
         cfRay: String?,
-    ) : this(host, url, loginUrl, reason, statusCode, cfRay, false)
+    ) : this(host, url, loginUrl, reason, statusCode, cfRay, false, AccessToken.DEFAULT_SKEW_MILLIS)
+
+    init {
+        require(expirySkewMillis >= 0) { "skew must be >= 0" }
+    }
 
     /** True for reasons an interactive sign-in can fix ([AccessChallengeReason.LOGIN_REQUIRED], [AccessChallengeReason.TOKEN_EXPIRED]). */
     public val isLoginFixable: Boolean
         get() = reason == AccessChallengeReason.LOGIN_REQUIRED || reason == AccessChallengeReason.TOKEN_EXPIRED
 
-    internal fun withReason(r: AccessChallengeReason, rejected: Boolean) =
-        AccessChallenge(host, url, loginUrl, r, statusCode, cfRay, rejected)
+    internal fun withReason(r: AccessChallengeReason, rejected: Boolean, skewMillis: Long) =
+        AccessChallenge(host, url, loginUrl, r, statusCode, cfRay, rejected, skewMillis)
 
     override fun toString(): String =
         "AccessChallenge(host=$host, reason=$reason, status=$statusCode, url=${Redaction.redactUrl(url)}, " +

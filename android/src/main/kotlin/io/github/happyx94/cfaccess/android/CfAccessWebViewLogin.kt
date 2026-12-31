@@ -37,6 +37,10 @@ import java.util.Locale
  * [clearSession]; otherwise the next [start] picks the old cookie straight back up. Built from an [AccessChallenge]
  * whose [AccessChallenge.tokenRejected] is set, [start] drops the WebView's cookie for the host itself. If you use
  * the host constructor, call [clearSession] first in that case.
+ *
+ * A cookie is only accepted if it has more than [expirySkewMillis] left. Built from an [AccessChallenge], that is the
+ * skew of the [io.github.happyx94.cfaccess.CfAccess] that threw it. With the host constructor, set it to the value you
+ * passed to `expirySkewMillis` if you changed it, or the interceptor drops each new token at once and asks again.
  */
 public class CfAccessWebViewLogin(
     private val webView: WebView,
@@ -66,6 +70,16 @@ public class CfAccessWebViewLogin(
     private val host: String = host.lowercase(Locale.ROOT)
     private var finished = false
 
+    /**
+     * Treat cookies as expired this long before `exp`; match [io.github.happyx94.cfaccess.CfAccess.Builder.expirySkewMillis].
+     * Default [AccessToken.DEFAULT_SKEW_MILLIS]. Set it before [start].
+     */
+    public var expirySkewMillis: Long = AccessToken.DEFAULT_SKEW_MILLIS
+        set(value) {
+            require(value >= 0) { "skew must be >= 0" }
+            field = value
+        }
+
     /** Set when Access refused the host's token: the next [start] drops the WebView's cookie instead of reusing it. */
     @get:JvmSynthetic @set:JvmSynthetic
     internal var dropRejectedCookie: Boolean = false
@@ -85,6 +99,7 @@ public class CfAccessWebViewLogin(
         onResult: (Result) -> Unit,
     ) : this(webView, challenge.host, tokenStore, { System.currentTimeMillis() }, onResult) {
         dropRejectedCookie = challenge.tokenRejected
+        expirySkewMillis = challenge.expirySkewMillis
     }
 
     /** Opens [startUrl] (an `https://` URL on the protected host; Access redirects to the login page and back). */
@@ -106,8 +121,8 @@ public class CfAccessWebViewLogin(
         // would hand a refused one straight back, and the edge accepts a nearly expired one without issuing a new
         // one, so the sign-in would never finish. Without it Access issues a fresh token (from its own session if
         // that is still valid, otherwise after a sign-in).
-        val jar = usableAccessCookie(cookies.getCookie("https://$host/"), refusedJwt = null, nowMillis = Long.MIN_VALUE)
-        val drop = shouldDropJarCookie(jar, dropRejectedCookie, nowMillis())
+        val jar = firstAccessCookie(cookies.getCookie("https://$host/"))
+        val drop = shouldDropJarCookie(jar, dropRejectedCookie, nowMillis(), expirySkewMillis)
         if (dropRejectedCookie && jar != null) refusedJwt = jar.jwt
         dropRejectedCookie = false
         if (drop) {
@@ -126,7 +141,7 @@ public class CfAccessWebViewLogin(
         onHistoryChanged = null
     }
 
-    /** Stops the sign-in and reports [Result.Cancelled] (once). */
+    /** Stops the sign-in and reports [Result.Cancelled] (once). Call it when your screen is destroyed. */
     public fun cancel() {
         webView.stopLoading()
         finish(Result.Cancelled)
@@ -135,7 +150,7 @@ public class CfAccessWebViewLogin(
     /** Returns true (and finishes) when the WebView's cookie store already holds a valid token for the host. */
     private fun checkCookie(): Boolean {
         if (finished) return true
-        val token = usableAccessCookie(CookieManager.getInstance().getCookie("https://$host/"), refusedJwt, nowMillis())
+        val token = usableAccessCookie(CookieManager.getInstance().getCookie("https://$host/"), refusedJwt, nowMillis(), expirySkewMillis)
             ?: return false
         tokenStore.put(host, token)
         CookieManager.getInstance().flush()
@@ -207,18 +222,37 @@ public class CfAccessWebViewLogin(
  * Whether [CfAccessWebViewLogin.start] must drop the WebView's cookie [jar] before loading: always when Access refused
  * the host's token, and when it is too close to expiry to accept (the edge would take it without issuing a new one).
  */
-internal fun shouldDropJarCookie(jar: AccessToken?, refused: Boolean, nowMillis: Long): Boolean =
-    jar != null && (refused || jar.isExpired(nowMillis))
+internal fun shouldDropJarCookie(
+    jar: AccessToken?,
+    refused: Boolean,
+    nowMillis: Long,
+    skewMillis: Long = AccessToken.DEFAULT_SKEW_MILLIS,
+): Boolean = jar != null && (refused || jar.isExpired(nowMillis, skewMillis))
+
+/** The first `CF_Authorization` value in [cookieHeader] that parses as a token, expired or not, or null. */
+internal fun firstAccessCookie(cookieHeader: String?): AccessToken? {
+    if (cookieHeader.isNullOrBlank()) return null
+    for (part in cookieHeader.split(';')) {
+        val token = AccessToken.fromCookieHeader(part)
+        if (token != null) return token
+    }
+    return null
+}
 
 /**
  * The first `CF_Authorization` value in [cookieHeader] that is neither [refusedJwt] nor expired, or null. Takes the
  * first usable one, so a leftover refused cookie (another path or domain) can't block a fresh one.
  */
-internal fun usableAccessCookie(cookieHeader: String?, refusedJwt: String?, nowMillis: Long): AccessToken? {
+internal fun usableAccessCookie(
+    cookieHeader: String?,
+    refusedJwt: String?,
+    nowMillis: Long,
+    skewMillis: Long = AccessToken.DEFAULT_SKEW_MILLIS,
+): AccessToken? {
     if (cookieHeader.isNullOrBlank()) return null
     for (part in cookieHeader.split(';')) {
         val token = AccessToken.fromCookieHeader(part) ?: continue
-        if (token.jwt != refusedJwt && !token.isExpired(nowMillis)) return token
+        if (token.jwt != refusedJwt && !token.isExpired(nowMillis, skewMillis)) return token
     }
     return null
 }

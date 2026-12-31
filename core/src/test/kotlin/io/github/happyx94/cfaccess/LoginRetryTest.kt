@@ -351,7 +351,6 @@ class LoginRetryTest {
 
     @Test
     fun sameTokenSentAgainStaysFlagged() {
-        store.put("localhost", fresh)
         val c = client(CfAccess.Builder().protect("localhost").tokenStore(store).testDefaults().build())
         server.enqueue(redirect())
         server.enqueue(redirect())
@@ -388,6 +387,62 @@ class LoginRetryTest {
             assertFalse(e.challenge.tokenRejected)
         }
         assertEquals(newer, store.get("localhost"))
-        c.newCall(Request.Builder().url(server.localhostUrl()).build()).execute().use { assertEquals("ok", it.body!!.string()) }
+        // The refusal was never recorded: a later call with no token is not flagged either.
+        store.remove("localhost")
+        server.dispatcher = okhttp3.mockwebserver.QueueDispatcher()
+        server.enqueue(redirect())
+        try {
+            c.newCall(Request.Builder().url(server.localhostUrl()).build()).execute().close()
+            fail()
+        } catch (e: AccessLoginRequiredException) {
+            assertFalse(e.challenge.tokenRejected)
+        }
+    }
+
+    @Test
+    fun sameTokenSentAgainKeepsTheRefusal() {
+        val c = client(CfAccess.Builder().protect("localhost").tokenStore(store).testDefaults().build())
+        server.enqueue(redirect()) // A refused
+        server.enqueue(MockResponse().setBody("ok")) // A sent again from a persisted store
+        server.enqueue(redirect()) // a later call with no token
+        store.put("localhost", fresh)
+        try {
+            c.newCall(Request.Builder().url(server.localhostUrl()).build()).execute().close()
+            fail()
+        } catch (e: AccessLoginRequiredException) {
+            assertTrue(e.challenge.tokenRejected)
+        }
+        store.put("localhost", fresh)
+        c.newCall(Request.Builder().url(server.localhostUrl()).build()).execute().close()
+        store.remove("localhost")
+        try {
+            c.newCall(Request.Builder().url(server.localhostUrl()).build()).execute().close()
+            fail()
+        } catch (e: AccessLoginRequiredException) {
+            assertTrue(e.challenge.tokenRejected)
+        }
+    }
+
+    @Test
+    fun challengeCarriesTheInterceptorsExpirySkew() {
+        val seen = mutableListOf<Long>()
+        val wide = CfAccess.Builder().protect("localhost").tokenStore(store).expirySkewMillis(300_000)
+            .loginHandler { ch -> seen += ch.expirySkewMillis; false }.testDefaults().build()
+        server.enqueue(redirect())
+        try {
+            client(wide).newCall(Request.Builder().url(server.localhostUrl()).build()).execute()
+            fail()
+        } catch (e: AccessLoginRequiredException) {
+            assertEquals(300_000L, e.challenge.expirySkewMillis)
+        }
+        assertEquals(listOf(300_000L), seen)
+
+        server.enqueue(redirect())
+        try {
+            client(cf { false }).newCall(Request.Builder().url(server.localhostUrl()).build()).execute()
+            fail()
+        } catch (e: AccessLoginRequiredException) {
+            assertEquals(AccessToken.DEFAULT_SKEW_MILLIS, e.challenge.expirySkewMillis)
+        }
     }
 }

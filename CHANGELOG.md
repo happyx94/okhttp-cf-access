@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format follows
   since.
 - Android: `CfAccessLoginActivity.resultFrom(resultCode, data)` returns the host along with the token, so callers don't
   have to keep the challenge while the sign-in screen is open.
+- `AccessChallenge.expirySkewMillis`, the skew of the `CfAccess` that threw it. Android: `CfAccessWebViewLogin` has an
+  `expirySkewMillis` property and `CfAccessLoginActivity.intent(context, host, startUrl, expirySkewMillis)` takes one.
 
 ### Fixed
 - A sign-in after Access refused the stored token (a revoked session, say) no longer hands the same token back.
@@ -19,6 +21,8 @@ All notable changes to this project are documented here. The format follows
 - Android: a sign-in no longer stalls when the WebView's cookie is within the expiry skew. The page loaded with the
   old cookie, Access accepted it without issuing a new one, and the screen sat on your app's page. Such a cookie is
   now dropped before the page loads.
+- Android: the sign-in helpers now use the interceptor's `expirySkewMillis` instead of a fixed 30 s. With a larger skew
+  they could accept a cookie the interceptor dropped at once, so the app kept asking to sign in.
 - Android: back on the sign-in screen now goes back in the page history in apps that use predictive back (Android 13+
   with `android:enableOnBackInvokedCallback="true"`, and the default for apps targeting API 36 on Android 16). Before,
   `onBackPressed` never ran there and back closed the screen at once.

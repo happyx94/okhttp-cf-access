@@ -69,6 +69,7 @@ public class CfAccessLoginActivity : Activity() {
             finish()
         }.also {
             it.onHistoryChanged = ::syncBackCallback
+            it.expirySkewMillis = intent.getLongExtra(EXTRA_SKEW, AccessToken.DEFAULT_SKEW_MILLIS).coerceAtLeast(0)
             // Only on first creation: after a recreate the cookie may already be the fresh one.
             it.dropRejectedCookie = savedInstanceState == null && intent.getBooleanExtra(EXTRA_TOKEN_REJECTED, false)
             it.start(startUrl)
@@ -138,12 +139,26 @@ public class CfAccessLoginActivity : Activity() {
         public const val EXTRA_START_URL: String = "io.github.happyx94.cfaccess.START_URL"
         private const val EXTRA_TOKEN = "io.github.happyx94.cfaccess.TOKEN"
         private const val EXTRA_TOKEN_REJECTED: String = "io.github.happyx94.cfaccess.TOKEN_REJECTED"
+        private const val EXTRA_SKEW: String = "io.github.happyx94.cfaccess.EXPIRY_SKEW"
 
-        /** Intent that signs in to [host], starting at [startUrl] (default: the host's root). */
+        /**
+         * Intent that signs in to [host], starting at [startUrl] (default: the host's root). Pass the
+         * [expirySkewMillis] you gave `CfAccess.Builder.expirySkewMillis` if you changed it.
+         */
         @JvmStatic
         @JvmOverloads
-        public fun intent(context: Context, host: String, startUrl: String = "https://$host/"): Intent =
-            Intent(context, CfAccessLoginActivity::class.java).putExtra(EXTRA_HOST, host).putExtra(EXTRA_START_URL, startUrl)
+        public fun intent(
+            context: Context,
+            host: String,
+            startUrl: String = "https://$host/",
+            expirySkewMillis: Long = AccessToken.DEFAULT_SKEW_MILLIS,
+        ): Intent {
+            require(expirySkewMillis >= 0) { "skew must be >= 0" }
+            return Intent(context, CfAccessLoginActivity::class.java)
+                .putExtra(EXTRA_HOST, host)
+                .putExtra(EXTRA_START_URL, startUrl)
+                .putExtra(EXTRA_SKEW, expirySkewMillis)
+        }
 
         /**
          * Intent for a challenge thrown by the OkHttp interceptor; starts at the challenged URL. When Access refused
@@ -152,7 +167,8 @@ public class CfAccessLoginActivity : Activity() {
         @JvmStatic
         public fun intent(context: Context, challenge: AccessChallenge): Intent {
             val start = if (challenge.url.isHttps) challenge.url.toString() else "https://${challenge.host}/"
-            return intent(context, challenge.host, start).putExtra(EXTRA_TOKEN_REJECTED, challenge.tokenRejected)
+            return intent(context, challenge.host, start, challenge.expirySkewMillis)
+                .putExtra(EXTRA_TOKEN_REJECTED, challenge.tokenRejected)
         }
 
         /** The token from a successful result, or null. */

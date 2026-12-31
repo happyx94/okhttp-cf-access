@@ -213,11 +213,16 @@ public class CfAccess private constructor(b: Builder) {
             // Record first, so a call that finds the store empty in between still sees the refusal. Skip it when a
             // newer token is already stored: this answer is late, and that one is fine.
             val current = tokenStore.get(host)
-            if (current == null || current == sent) refused[host] = sent
+            if (current == null || current == sent) {
+                refused[host] = sent
+                // A newer token stored and sent between the read and the write would not have cleared it.
+                val after = tokenStore.get(host)
+                if (after != null && after != sent) refused.remove(host, sent)
+            }
             removeIfSame(host, sent)
         }
         val rejected = reason == AccessChallengeReason.LOGIN_REQUIRED && refused.containsKey(host)
-        val challenge = detected.withReason(reason, rejected)
+        val challenge = detected.withReason(reason, rejected, skewMillis)
         throw if (challenge.isLoginFixable) AccessLoginRequiredException(challenge) else AccessDeniedException(challenge)
     }
 
